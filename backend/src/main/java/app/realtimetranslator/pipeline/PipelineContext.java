@@ -2,7 +2,6 @@ package app.realtimetranslator.pipeline;
 
 import lombok.Getter;
 import lombok.Setter;
-import org.springframework.web.socket.WebSocketSession;
 
 import java.time.Instant;
 
@@ -20,13 +19,12 @@ public class PipelineContext {
     private int sampleRate;
     private long sequenceNumber;
     private Instant capturedAt;
-    private WebSocketSession webSocketSession;
 
     // --- Produced by SpeechStage ---
     private String originalText;
     private String detectedLanguage;
 
-    // --- Produced by TranslationStage (future) ---
+    // --- Produced by TranslationStage ---
     private String translatedText;
     private String targetLanguage;
 

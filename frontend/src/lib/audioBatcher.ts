@@ -35,6 +35,8 @@ export class AudioBatcher {
   private parts: Float32Array[] = []
   private length = 0
   private capturedAt = 0
+  /** The batch starts with the rest of a sentence that was cut, so what follows belongs to it. */
+  private midSentence = false
   private pauseTimer: ReturnType<typeof setTimeout> | undefined
   private deadline: ReturnType<typeof setTimeout> | undefined
   private readonly maxSamples: number
@@ -48,17 +50,15 @@ export class AudioBatcher {
       this.speechStopped()
       return
     }
-    if (this.length + samples.length > this.maxSamples) this.flush()
-    if (samples.length > this.maxSamples) {
-      this.emitInPieces(samples, capturedAt)
-      return
-    }
+    // Whole sentences go out uncut, but the rest of a cut one must rejoin what follows it.
+    if (!this.midSentence && this.length + samples.length > this.maxSamples) this.flush()
     if (this.parts.length === 0) {
       this.capturedAt = capturedAt
       this.deadline = setTimeout(() => this.flush(), this.options.maxSeconds * 1000)
     }
     this.parts.push(samples)
     this.length += samples.length
+    while (this.length > this.maxSamples) this.emitUpToQuietPoint()
     if (this.options.pauseMs <= 0 || this.length >= this.maxSamples) this.flush()
     else this.speechStopped()
   }
@@ -76,12 +76,7 @@ export class AudioBatcher {
 
   flush(): void {
     if (this.parts.length === 0) return
-    const samples = new Float32Array(this.length)
-    let offset = 0
-    for (const part of this.parts) {
-      samples.set(part, offset)
-      offset += part.length
-    }
+    const samples = this.joined()
     const capturedAt = this.capturedAt
     this.clear()
     this.options.emit(samples, capturedAt)
@@ -92,17 +87,28 @@ export class AudioBatcher {
     clearTimeout(this.deadline)
     this.parts = []
     this.length = 0
+    this.midSentence = false
   }
 
-  private emitInPieces(samples: Float32Array, capturedAt: number): void {
+  private joined(): Float32Array {
+    const samples = new Float32Array(this.length)
     let offset = 0
-    while (samples.length - offset > this.maxSamples) {
-      const rest = samples.subarray(offset)
-      const cut = quietCut(rest, Math.min(this.maxSamples, rest.length - MIN_SAMPLES))
-      this.options.emit(rest.subarray(0, cut), capturedAt + (offset / SAMPLE_RATE) * 1000)
-      offset += cut
+    for (const part of this.parts) {
+      samples.set(part, offset)
+      offset += part.length
     }
-    this.options.emit(samples.subarray(offset), capturedAt + (offset / SAMPLE_RATE) * 1000)
+    return samples
+  }
+
+  private emitUpToQuietPoint(): void {
+    const samples = this.joined()
+    const cut = quietCut(samples, Math.min(this.maxSamples, samples.length - MIN_SAMPLES))
+    this.options.emit(samples.subarray(0, cut), this.capturedAt)
+    clearTimeout(this.deadline) // The rest waits for its sentence to go on or for a pause.
+    this.parts = [samples.subarray(cut)]
+    this.length = samples.length - cut
+    this.capturedAt += (cut / SAMPLE_RATE) * 1000
+    this.midSentence = true
   }
 }
 

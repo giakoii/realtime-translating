@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -19,8 +18,8 @@ public class TranscriptRetention {
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
+    /** Each batch is one statement and commits on its own, so a large backlog holds no long transaction. */
     @Scheduled(cron = "0 0 3 * * *")
-    @Transactional
     public void cleanup() {
         var cutoff = Timestamp.from(clock.instant().minus(90, ChronoUnit.DAYS));
         int deleted;

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
 import type { Subtitle } from '../hooks/useAudioSession'
 
-export function SubtitleList({ lines }: { lines: Subtitle[] }) {
+export const SubtitleList = memo(function SubtitleList({ lines }: { lines: Subtitle[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const latest = lines[lines.length - 1]
 
@@ -23,4 +23,4 @@ export function SubtitleList({ lines }: { lines: Subtitle[] }) {
       ))}
     </div>
   )
-}
+})

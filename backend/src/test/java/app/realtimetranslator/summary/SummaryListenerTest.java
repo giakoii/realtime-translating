@@ -3,17 +3,19 @@ package app.realtimetranslator.summary;
 import app.realtimetranslator.config.AppProperties;
 import app.realtimetranslator.events.SilenceDetected;
 import app.realtimetranslator.outbound.ClientSessionRegistry;
+import app.realtimetranslator.outbound.ServerMessages;
 import app.realtimetranslator.pipeline.SessionTaskExecutor;
 import app.realtimetranslator.session.ScriptBuffer;
-import app.realtimetranslator.session.SessionLifecycleService;
 import app.realtimetranslator.session.SessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
@@ -22,7 +24,6 @@ import static org.mockito.Mockito.*;
 class SummaryListenerTest {
 
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
-    private final SessionLifecycleService lifecycle = mock(SessionLifecycleService.class);
     private final SummaryPipeline pipeline = mock(SummaryPipeline.class);
     private final ClientSessionRegistry registry = mock(ClientSessionRegistry.class);
     private final SessionTaskExecutor sessionTaskExecutor = mock(SessionTaskExecutor.class);
@@ -35,13 +36,16 @@ class SummaryListenerTest {
     void setUp() {
         AppProperties properties = mock(AppProperties.class);
         when(properties.summary()).thenReturn(new AppProperties.Summary(
-                "gpt-4o", .5, 2000, 30, 1, 3, 50, 200, 1000));
+                "gpt-4o", .5, 2000, 30, 1, 3, 50, 200, 1000, 10));
         guard = new SummaryGuard();
-        listener = new SummaryListener(sessionRepository, lifecycle, guard, pipeline, registry, properties,
+        listener = new SummaryListener(sessionRepository, guard, pipeline, registry, properties,
                 sessionTaskExecutor, directExecutor);
         buffer = new ScriptBuffer("session01");
-        when(lifecycle.isOpen("session01")).thenReturn(true);
         when(sessionRepository.get("session01")).thenReturn(Optional.of(buffer));
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(sessionTaskExecutor).submitControl(eq("session01"), any());
     }
 
     @Test
@@ -52,8 +56,7 @@ class SummaryListenerTest {
 
         ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
         verify(registry).send(eq("session01"), message.capture());
-        assertEquals(Map.of("type", "SUMMARY_SKIPPED", "reason", "NOT_ENOUGH_CONTENT"),
-                message.getValue());
+        assertEquals(ServerMessages.summarySkipped("NOT_ENOUGH_CONTENT"), message.getValue());
         verifyNoInteractions(pipeline);
     }
 
@@ -69,13 +72,13 @@ class SummaryListenerTest {
 
         verify(pipeline, times(2)).execute(eq("session01"), anyList(), eq("manual"));
         verify(registry, times(1)).send(eq("session01"), argThat(message ->
-                message instanceof Map<?, ?> map && "SUMMARY_FAILED".equals(map.get("code"))));
+                message instanceof ServerMessages.Error error && "SUMMARY_FAILED".equals(error.code())));
     }
 
     @Test
     void closedSessionCannotStartSummaryEvenWhenBufferIsRetained() {
         addMinimumEntries();
-        when(lifecycle.isOpen("session01")).thenReturn(false);
+        doThrow(new RejectedExecutionException()).when(sessionTaskExecutor).submitControl(eq("session01"), any());
 
         listener.onSilenceDetected(event("manual"));
 
@@ -83,11 +86,25 @@ class SummaryListenerTest {
     }
 
     @Test
-    void autoSummarySnapshotsOnlyAfterAcceptedChunkBacklogDrains() {
+    void automaticSummaryNeedsEnoughNewSentencesButManualDoesNot() {
+        addMinimumEntries();
+        listener.onSilenceDetected(event("auto_silence"));
+        buffer.add(SummaryPromptBuilderTest.entry(4));
+        listener.onSilenceDetected(event("auto_silence"));
+        verify(pipeline, times(1)).execute(eq("session01"), anyList(), eq("auto_silence"));
+
+        listener.onSilenceDetected(event("manual"));
+        verify(pipeline).execute(eq("session01"), argThat(entries -> entries.size() == 4), eq("manual"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"auto_silence", "manual"})
+    void summarySnapshotsOnlyAfterAcceptedChunkBacklogDrains(String triggerType) {
         buffer.add(SummaryPromptBuilderTest.entry(1));
         ArgumentCaptor<Runnable> queuedControl = ArgumentCaptor.forClass(Runnable.class);
+        doNothing().when(sessionTaskExecutor).submitControl(eq("session01"), any());
 
-        listener.onSilenceDetected(event("auto_silence"));
+        listener.onSilenceDetected(event(triggerType));
         verify(sessionTaskExecutor).submitControl(eq("session01"), queuedControl.capture());
         verifyNoInteractions(pipeline);
 
@@ -96,7 +113,7 @@ class SummaryListenerTest {
         queuedControl.getValue().run();
 
         verify(pipeline).execute(eq("session01"), argThat(entries -> entries.size() == 3),
-                eq("auto_silence"));
+                eq(triggerType));
     }
 
     private void addMinimumEntries() {

@@ -47,9 +47,12 @@ class GroqClientTest {
             assertEquals("Bearer test-key", authorization.get());
             assertTrue(transcription.get().contains("whisper-large-v3-turbo"));
             assertTrue(transcription.get().contains("RIFF"));
-            assertEquals("Xin chào", client.generate(properties.translationModel(), "translate", "hello", 0.3, 500));
+            assertEquals("Xin chào", client.generate(properties.translationModel(), "translate", "hello", 0.3, 500, false));
             assertTrue(chat.get().contains("openai/gpt-oss-20b"));
             assertTrue(chat.get().contains("\"reasoning_effort\":\"low\""));
+            assertFalse(chat.get().contains("response_format"));
+            client.generate(properties.summaryModel(), "Return JSON", "hello", 0.3, 500, true);
+            assertTrue(chat.get().contains("\"response_format\":{\"type\":\"json_object\"}"));
         } finally {
             server.stop(0);
         }
@@ -75,13 +78,13 @@ class GroqClientTest {
         try {
             var properties = new AppProperties.Groq(true, "test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "stt", "chat", "summary");
             var client = new GroqClient(properties, Duration.ofSeconds(3), 2);
-            assertEquals("ok", client.generate("chat", "system", "hello", 0.3, 50));
+            assertEquals("ok", client.generate("chat", "system", "hello", 0.3, 50, false));
             assertEquals(2, calls.get());
 
             retryAfter.set("3600");
             calls.set(0);
             assertThrows(HttpClientErrorException.TooManyRequests.class,
-                    () -> client.generate("chat", "system", "hello", 0.3, 50));
+                    () -> client.generate("chat", "system", "hello", 0.3, 50, false));
             assertEquals(1, calls.get());
         } finally {
             server.stop(0);

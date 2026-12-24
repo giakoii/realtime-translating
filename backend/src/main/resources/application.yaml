@@ -22,7 +22,7 @@ spring:
       hibernate:
         jdbc:
           # Batch size for saveAll() — reduces DB round trips during
-          # ScriptBuffer flush (100 entries = 2 batches instead of 100 INSERTs).
+          # ScriptBuffer flush.
           batch_size: 50
         # Group INSERTs by entity type for more efficient batching.
         order_inserts: true
@@ -62,6 +62,8 @@ app:
     timeout-seconds: 30
     max-retries: 1
     min-entries: 3
+    # New sentences needed before silence triggers another summary of the same meeting.
+    auto-min-new-entries: 10
     head-entries: 50
     tail-entries: 200
     max-full-entries: 1000
@@ -76,7 +78,8 @@ app:
     threshold-seconds: 30
     check-interval-ms: 1000
   buffer:
-    flush-threshold: 100
+    # Also the most sentences a crash can lose.
+    flush-threshold: 10
     flush-retry-cooldown-seconds: 5
     final-flush-max-attempts: 3
   session:

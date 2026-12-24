@@ -2,12 +2,29 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAudioSession } from '../hooks/useAudioSession'
 
-const vadMock = vi.hoisted(() => ({ onSpeechEnd: null as ((audio: Float32Array) => void) | null, failWith: '' }))
+const vadMock = vi.hoisted(() => ({
+  onSpeechEnd: null as ((audio: Float32Array) => void) | null,
+  failWith: '',
+  starts: 0,
+  /** Speech in progress, handed over by pause and stop like the real hook does. */
+  speaking: null as Float32Array | null,
+  /** Holds back start() until released; resolves to false once stopped. */
+  gate: null as Promise<void> | null,
+  generation: 0,
+}))
 vi.mock('../hooks/useVad', () => ({
   useVad: (onSpeechEnd: (audio: Float32Array) => void) => {
     vadMock.onSpeechEnd = onSpeechEnd
-    const start = async () => { if (vadMock.failWith) throw new Error(vadMock.failWith) }
-    return { start, pause: vi.fn(), resume: vi.fn(), stop: vi.fn(), error: vadMock.failWith }
+    const start = async () => {
+      const own = ++vadMock.generation
+      vadMock.starts++
+      await vadMock.gate
+      if (vadMock.failWith) throw new Error(vadMock.failWith)
+      return own === vadMock.generation
+    }
+    const handOver = () => { const audio = vadMock.speaking; vadMock.speaking = null; if (audio) onSpeechEnd(audio) }
+    const stop = () => { handOver(); vadMock.generation++ }
+    return { start, pause: handOver, resume: vi.fn(), stop, error: vadMock.failWith }
   },
 }))
 
@@ -66,6 +83,7 @@ describe('useAudioSession close lifecycle', () => {
       vadMock.onSpeechEnd?.(new Float32Array(3_199))
       vadMock.onSpeechEnd?.(new Float32Array(31 * 16_000))
     })
+    act(() => result.current.pause()) // Sends the rest without waiting for the pause between sentences.
     const frames = audioFrames()
     expect(frames).toHaveLength(2)
     expect(frames.map((frame) => frame.sequenceNumber)).toEqual([0, 1])
@@ -84,6 +102,70 @@ describe('useAudioSession close lifecycle', () => {
     const types = FakeWebSocket.last.sent.map((value) => JSON.parse(value).type)
     expect(types).toEqual(['AUDIO_CHUNK', 'CLOSE_SESSION'])
     act(() => FakeWebSocket.last.closeFromServer())
+  })
+})
+
+describe('useAudioSession microphone', () => {
+  afterEach(() => { vadMock.failWith = ''; vadMock.gate = null; vadMock.speaking = null; vi.unstubAllGlobals() })
+
+  async function live() {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const hook = renderHook(() => useAudioSession())
+    await act(async () => { await hook.result.current.start() })
+    act(() => FakeWebSocket.last.open())
+    return hook
+  }
+
+  it.each(['pause', 'end'] as const)('sends the sentence in progress on %s', async (action) => {
+    const { result } = await live()
+    vadMock.speaking = new Float32Array(16_000)
+    act(() => result.current[action]())
+    expect(audioFrames()).toHaveLength(1)
+    expect(JSON.parse(FakeWebSocket.last.sent[0]!).type).toBe('AUDIO_CHUNK')
+  })
+
+  it('pauses when the chosen device cannot start, and resume tries again', async () => {
+    const { result } = await live()
+    vadMock.failWith = 'busy'
+    await act(async () => { await result.current.selectDevice('bad') })
+    expect(result.current.state).toBe('paused')
+    await act(async () => { await result.current.resume() })
+    expect(result.current.state).toBe('paused')
+    vadMock.failWith = ''
+    await act(async () => { await result.current.resume() })
+    expect(result.current.state).toBe('live')
+    act(() => vadMock.onSpeechEnd?.(new Float32Array(16_000)))
+    act(() => result.current.pause())
+    expect(audioFrames()).toHaveLength(1)
+  })
+
+  it('leaves the microphone off after ending while it was starting', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    let release!: () => void
+    vadMock.gate = new Promise((resolve) => { release = resolve })
+    const { result } = renderHook(() => useAudioSession())
+    let started!: Promise<void>
+    act(() => { started = result.current.start() })
+    act(() => result.current.end())
+    await act(async () => { release(); await started })
+    const starts = vadMock.starts
+    await act(async () => { await result.current.selectDevice('other') })
+    expect(vadMock.starts).toBe(starts)
+    expect(result.current.state).toBe('closed')
+  })
+
+  it('shows no connection after the microphone is refused', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    let release!: () => void
+    vadMock.gate = new Promise((resolve) => { release = resolve })
+    vadMock.failWith = 'denied'
+    const { result } = renderHook(() => useAudioSession())
+    let started!: Promise<void>
+    act(() => { started = result.current.start() })
+    act(() => FakeWebSocket.last.open())
+    await act(async () => { release(); await started })
+    expect(result.current.state).toBe('error')
+    expect(result.current.connected).toBe(false)
   })
 })
 
@@ -124,13 +206,31 @@ describe('useAudioSession errors and reconnect', () => {
 
   it('hides a passing error after a while but keeps a fatal one', async () => {
     const { result } = await startSession()
-    act(() => receive({ type: 'ERROR', code: 'STT_FAILED', message: 'thử lại', retryable: true }))
-    expect(result.current.error).toBe('thử lại')
+    act(() => receive({ type: 'ERROR', code: 'STT_FAILED', message: 'Speech transcription failed.', retryable: true }))
+    expect(result.current.error).toBe('Không nhận dạng được câu vừa rồi. Hãy nói lại.')
     await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
     expect(result.current.error).toBe('')
     act(() => receive({ type: 'ERROR', code: 'SESSION_ENDED', message: 'đã kết thúc', retryable: false }))
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(result.current.error).toBe('đã kết thúc')
+    expect(result.current.error).toBe('Phiên này đã kết thúc.')
+  })
+
+  it('waits one second again after each successful reconnect', async () => {
+    const { result } = await startSession()
+    for (let i = 0; i < 4; i++) {
+      const dropped = FakeWebSocket.last
+      act(() => dropped.closeFromServer())
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(FakeWebSocket.last).not.toBe(dropped)
+      act(() => FakeWebSocket.last.open())
+    }
+    expect(result.current.state).toBe('live')
+  })
+
+  it('says so when the server could not save the whole meeting', async () => {
+    const { result } = await startSession()
+    act(() => receive({ type: 'SESSION_CLOSED', sessionId: 's', totalMessages: 5, persisted: false }))
+    expect(result.current.notice).toContain('chưa lưu được')
   })
 
   it('leaves the microphone reason as the message shown', async () => {

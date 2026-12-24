@@ -7,9 +7,11 @@ import app.realtimetranslator.outbound.ServerMessages;
 import app.realtimetranslator.pipeline.SessionTaskExecutor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.util.Map;
@@ -29,9 +31,13 @@ public class SessionLifecycleService {
     private final ClientSessionRegistry registry;
     private final AppProperties properties;
     private final Map<String, State> states = new ConcurrentHashMap<>();
+    private volatile boolean shuttingDown;
 
     /** Opens one meeting and binds its sole owning WebSocket connection. */
     public ScriptBuffer open(String sessionId, WebSocketSession webSocketSession) {
+        if (shuttingDown) {
+            throw new IllegalStateException("The server is shutting down");
+        }
         State previous = states.putIfAbsent(sessionId, State.OPEN);
         if (previous != null) {
             if (previous == State.OPEN && registry.isBoundTo(sessionId, webSocketSession)) {
@@ -70,23 +76,6 @@ public class SessionLifecycleService {
         return states.get(sessionId) == State.OPEN;
     }
 
-    /**
-     * Runs a short synchronous publication only while the session is open. The
-     * per-key map computation is atomic with {@link #close(String)}, preventing a
-     * generated summary from being published after close has started.
-     */
-    public boolean runIfOpen(String sessionId, Runnable action) {
-        AtomicBoolean ran = new AtomicBoolean();
-        states.computeIfPresent(sessionId, (ignored, state) -> {
-            if (state == State.OPEN) {
-                action.run();
-                ran.set(true);
-            }
-            return state;
-        });
-        return ran.get();
-    }
-
     @Order(0)
     @EventListener
     public void onSessionClosed(SessionClosed event) {
@@ -108,6 +97,31 @@ public class SessionLifecycleService {
         }
 
         sessionTaskExecutor.submitClose(sessionId, () -> finalizeClose(sessionId));
+    }
+
+    /**
+     * Saves every meeting before a shutdown. This event comes before Spring stops any
+     * bean, so the database is still available. Clients see a lost connection and
+     * open a new session once the server is back.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void closeAll() {
+        shuttingDown = true;
+        registry.closeAll(CloseStatus.GOING_AWAY);
+        states.keySet().forEach(this::close);
+        sessionTaskExecutor.shutdown();
+        // A buffer is still here if its queue outlasted the drain timeout or its final flush failed.
+        for (String sessionId : states.keySet()) {
+            if (sessionRepository.get(sessionId).isEmpty()) {
+                continue;
+            }
+            try {
+                bufferPersistService.endSession(sessionId);
+            } catch (RuntimeException failure) {
+                log.error("[SES001] Meeting not fully saved at shutdown: sessionId={}, cause={}",
+                        sessionId, failure.getClass().getSimpleName());
+            }
+        }
     }
 
     private void finalizeClose(String sessionId) {
@@ -135,7 +149,7 @@ public class SessionLifecycleService {
 
         // Keep the binding until the response is attempted; this also blocks a
         // reconnect from taking ownership during the drain and retry window.
-        registry.send(sessionId, ServerMessages.sessionClosed(sessionId, totalMessages));
+        registry.send(sessionId, ServerMessages.sessionClosed(sessionId, totalMessages, persisted));
         registry.unregister(sessionId);
         states.put(sessionId, State.CLOSED);
     }

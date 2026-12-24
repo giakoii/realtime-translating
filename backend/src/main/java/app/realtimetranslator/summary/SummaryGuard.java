@@ -15,7 +15,8 @@ public class SummaryGuard {
 
     private final ConcurrentHashMap<String, State> states = new ConcurrentHashMap<>();
 
-    public StartResult tryStart(String sessionId, int messagesCount) {
+    /** @param minNewMessages messages needed since the last summary; the first summary needs only one */
+    public StartResult tryStart(String sessionId, int messagesCount, int minNewMessages) {
         AtomicReference<StartResult> result = new AtomicReference<>();
         states.compute(sessionId, (id, current) -> {
             State state = current == null ? new State(false, 0, 0, false, -1) : current;
@@ -23,7 +24,8 @@ public class SummaryGuard {
                 result.set(StartResult.IN_PROGRESS);
                 return state;
             }
-            if (messagesCount <= state.lastSummarizedCount()) {
+            int required = state.lastSummarizedCount() == 0 ? 1 : minNewMessages;
+            if (messagesCount - state.lastSummarizedCount() < required) {
                 result.set(StartResult.NO_NEW_CONTENT);
                 return state;
             }

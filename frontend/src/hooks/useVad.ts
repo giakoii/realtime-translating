@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MicVAD } from '@ricky0123/vad-web'
+import { SAMPLE_RATE } from '../lib/audioBatcher'
 
 export interface AudioInputDevice {
   deviceId: string
@@ -35,7 +36,8 @@ async function listAudioInputs(): Promise<AudioInputDevice[]> {
   }
 }
 
-export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActivity?: (speaking: boolean) => void) {
+/** `onSpeechEnd` also gets the part spoken so far when the microphone is paused or stopped, and every `maxSpeechSeconds`. */
+export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActivity: (speaking: boolean) => void, maxSpeechSeconds: number) {
   const cb = useRef(onSpeechEnd); cb.current = onSpeechEnd
   const activity = useRef(onSpeechActivity); activity.current = onSpeechActivity
   const vad = useRef<Awaited<ReturnType<typeof MicVAD.new>> | null>(null)
@@ -57,33 +59,46 @@ export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActiv
     return () => navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
   }, [refreshDevices])
 
-  const start = useCallback(async (deviceId?: string) => {
+  /** Resolves to false when stopped or started again before the microphone was ready. */
+  const start = useCallback(async (deviceId?: string): Promise<boolean> => {
     setError('')
     setMicLevel(0)
     setIsSpeaking(false)
     const ownGeneration = ++generation.current
+    let speechSamples: number | null = null // Length of the speech in progress.
     try {
       const instance = await MicVAD.new({
         additionalAudioConstraints: deviceId ? { deviceId: { exact: deviceId } } : undefined,
         positiveSpeechThreshold: 0.65,
         negativeSpeechThreshold: 0.45,
         minSpeechFrames: 5,
+        submitUserSpeechOnPause: true,
         onFrameProcessed: (_probs, frame) => {
           if (ownGeneration !== generation.current) return
           setMicLevel(computeMicLevel(frame))
+          if (speechSamples === null) return
+          speechSamples += frame.length
+          if (speechSamples >= maxSpeechSeconds * SAMPLE_RATE) {
+            // Someone talking without a break would otherwise get no subtitles until they stop.
+            instance.pause()
+            instance.start()
+          }
         },
         onSpeechStart: () => {
           if (ownGeneration !== generation.current) return
+          speechSamples = 0
           setIsSpeaking(true)
-          activity.current?.(true)
+          activity.current(true)
         },
         onVADMisfire: () => {
           if (ownGeneration !== generation.current) return
+          speechSamples = null
           setIsSpeaking(false)
-          activity.current?.(false)
+          activity.current(false)
         },
         onSpeechEnd: (audio) => {
           if (ownGeneration !== generation.current) return
+          speechSamples = null
           setIsSpeaking(false)
           cb.current(audio)
         },
@@ -93,17 +108,18 @@ export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActiv
           runtime.env.wasm.wasmPaths = { mjs: ortModuleUrl, wasm: ortWasmUrl }
         },
       })
-      if (ownGeneration !== generation.current) { instance.destroy(); return }
+      if (ownGeneration !== generation.current) { instance.destroy(); return false }
       vad.current = instance
       instance.start()
       void refreshDevices()
+      return true
     } catch (e) {
-      if (ownGeneration !== generation.current) return
+      if (ownGeneration !== generation.current) return false
       const name = e instanceof Error ? e.name : ''
       setError(name === 'NotAllowedError' ? 'Đã chặn quyền dùng micro. Hãy cho phép micro trong trình duyệt.' : name === 'NotFoundError' ? 'Không tìm thấy micro trên thiết bị.' : `Không thể khởi động micro: ${e instanceof Error ? e.message : 'lỗi không xác định'}`)
       throw e
     }
-  }, [refreshDevices])
+  }, [maxSpeechSeconds, refreshDevices])
 
   const pause = useCallback(() => {
     vad.current?.pause()
@@ -114,8 +130,8 @@ export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActiv
   const resume = useCallback(() => vad.current?.start(), [])
 
   const stop = useCallback(() => {
+    vad.current?.destroy() // First, so the speech in progress is still handed over.
     generation.current++
-    vad.current?.destroy()
     vad.current = null
     setIsSpeaking(false)
     setMicLevel(0)

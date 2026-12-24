@@ -12,10 +12,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.Environment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.socket.CloseStatus;
@@ -65,6 +67,9 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
     static void stopProvider() {
         GEMINI.close();
     }
+
+    @Autowired
+    private Environment environment;
 
     @LocalServerPort
     private int port;
@@ -154,6 +159,58 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
                 Base64.getEncoder().encodeToString(pcm).substring(0, 64));
 
         socket.close();
+    }
+
+    @Test
+    void savesASummaryFinishedAfterCloseAndEveryTranscriptAtShutdown() throws Exception {
+        try (var provider = new FakeGeminiServer()) {
+            provider.useDeterministicDefaults();
+            var app = new SpringApplicationBuilder(RealtimeTranslatorApplication.class).run(
+                    "--server.port=0", "--app.gemini.api-key=test-key", "--app.gemini.base-url=" + provider.baseUrl(),
+                    "--spring.datasource.url=" + environment.getProperty("spring.datasource.url"),
+                    "--spring.datasource.username=" + environment.getProperty("spring.datasource.username"),
+                    "--spring.datasource.password=" + environment.getProperty("spring.datasource.password"));
+            try {
+                String url = "ws://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port") + "/ws/audio";
+                byte[] pcm = deterministicPcm(6_400);
+
+                String closed = "sess_closed_early";
+                BlockingQueue<String> inbound = new LinkedBlockingQueue<>();
+                WebSocketSession first = connect(url, inbound);
+                for (int sequence = 0; sequence < 3; sequence++) {
+                    first.sendMessage(new TextMessage(audioFrame(closed, sequence, pcm)));
+                }
+                first.sendMessage(new TextMessage("{\"type\":\"MANUAL_SUMMARY\",\"sessionId\":\"" + closed + "\"}"));
+                first.sendMessage(new TextMessage("{\"type\":\"CLOSE_SESSION\",\"sessionId\":\"" + closed + "\"}"));
+                awaitCondition(Duration.ofSeconds(20), () -> summaryRepository.findAll().stream()
+                        .anyMatch(summary -> summary.getMessagesCount() == 3));
+
+                String running = "sess_still_running";
+                inbound.clear();
+                WebSocketSession second = connect(url, inbound);
+                for (int sequence = 0; sequence < 4; sequence++) {
+                    second.sendMessage(new TextMessage(audioFrame(running, sequence, pcm)));
+                }
+                awaitType(inbound, "TRANSLATION", 4, Duration.ofSeconds(20));
+                assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc(running)).isEmpty();
+            } finally {
+                app.close();
+            }
+        }
+
+        MeetingEntity meeting = meetingRepository.findBySessionId("sess_still_running").orElseThrow();
+        assertThat(meeting.getEndedAt()).isNotNull();
+        assertThat(meeting.getTotalMessages()).isEqualTo(4);
+        assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("sess_still_running")).hasSize(4);
+    }
+
+    private WebSocketSession connect(String url, BlockingQueue<String> inbound) throws Exception {
+        return new StandardWebSocketClient().execute(new AbstractWebSocketHandler() {
+            @Override
+            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                inbound.add(message.getPayload());
+            }
+        }, url).get(10, TimeUnit.SECONDS);
     }
 
     private String audioFrame(String sessionId, long sequence, byte[] pcm) {

@@ -156,6 +156,27 @@ class PersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void meetingsLeftOpenByACrashAreEndedWithTheirSavedMessages() {
+        var interrupted = saveMeeting("interrupted-session");
+        saveMeeting("empty-interrupted-session");
+        var finished = saveMeeting("finished-session");
+        var endedAt = Instant.parse("2026-09-17T15:30:22Z");
+        finished.setEndedAt(endedAt);
+        meetingRepository.saveAndFlush(finished);
+        messageRepository.saveAllAndFlush(List.of(message(interrupted, 1, Instant.now()), message(interrupted, 2, Instant.now())));
+
+        assertThat(meetingRepository.endInterrupted()).isEqualTo(2);
+        entityManager.clear();
+
+        var ended = meetingRepository.findBySessionId("interrupted-session").orElseThrow();
+        assertThat(ended.getEndedAt()).isAfter(ended.getStartedAt());
+        assertThat(ended.getTotalMessages()).isEqualTo(2);
+        var empty = meetingRepository.findBySessionId("empty-interrupted-session").orElseThrow();
+        assertThat(empty.getEndedAt()).isEqualTo(empty.getStartedAt());
+        assertThat(meetingRepository.findBySessionId("finished-session").orElseThrow().getEndedAt()).isEqualTo(endedAt);
+    }
+
+    @Test
     void retentionDeletesOldClosedTranscriptAndKeepsMeetingAndSummary() {
         var meeting = saveMeeting("retention-session");
         meeting.setEndedAt(Instant.parse("2026-01-02T00:00:00Z"));

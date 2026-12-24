@@ -4,7 +4,6 @@ import app.realtimetranslator.config.AppProperties;
 import app.realtimetranslator.events.SummaryGenerated;
 import app.realtimetranslator.outbound.GptClient;
 import app.realtimetranslator.session.ScriptEntry;
-import app.realtimetranslator.session.SessionLifecycleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -24,15 +23,13 @@ public class SummaryPipeline {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final AppProperties properties;
-    private final SessionLifecycleService sessionLifecycleService;
 
     public SummaryResult execute(String sessionId, List<ScriptEntry> entries, String triggerType) {
         List<ScriptEntry> selected = selectEntries(entries);
         String raw = gptClient.summarize(promptBuilder.systemPrompt(), promptBuilder.transcript(selected));
         SummaryResult result = parse(raw);
-        SummaryGenerated event = new SummaryGenerated(
-                this, sessionId, result, triggerType, entries.size());
-        sessionLifecycleService.runIfOpen(sessionId, () -> eventPublisher.publishEvent(event));
+        // Published even if the session has ended meanwhile, so the summary is still saved.
+        eventPublisher.publishEvent(new SummaryGenerated(this, sessionId, result, triggerType, entries.size()));
         return result;
     }
 
@@ -57,7 +54,7 @@ public class SummaryPipeline {
         try {
             parsed = objectMapper.readValue(raw, SummaryResult.class);
         } catch (RuntimeException exception) {
-            log.warn("[SUM001] GPT response was not valid summary JSON; using raw content");
+            log.warn("[SUM001] Provider response was not valid summary JSON; using raw content");
             return new SummaryResult(raw, null);
         }
         if (parsed == null || parsed.content() == null || parsed.content().isBlank()) {

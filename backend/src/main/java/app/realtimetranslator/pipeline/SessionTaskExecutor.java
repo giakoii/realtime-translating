@@ -105,11 +105,6 @@ public class SessionTaskExecutor {
         }
     }
 
-    public boolean isClosing(String sessionId) {
-        Worker worker = workers.get(sessionId);
-        return worker != null && worker.closing;
-    }
-
     int workerCount() {
         return workers.size();
     }

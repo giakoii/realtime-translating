@@ -64,15 +64,15 @@ Các model mặc định là `whisper-large-v3-turbo`, `openai/gpt-oss-20b` và 
 Gói miễn phí giới hạn cả số lượt gọi lẫn thời lượng audio; xem mức của tài khoản tại https://console.groq.com/settings/limits. Để tiết kiệm lượt, frontend gộp các câu nói sát nhau thành một lượt gửi:
 
 - `VITE_BATCH_PAUSE_MS` (mặc định `1500`): im lặng bao lâu thì gửi. Tính thêm khoảng 0,8 giây bộ phát hiện giọng nói cần để nhận ra câu đã dứt. Đặt `0` để gửi ngay từng câu.
-- `VITE_BATCH_MAX_SECONDS` (mặc định `20`, từ 3 đến 28): độ dài tối đa của một lượt. Đoạn nói dài hơn được cắt ở chỗ yên nhất trong 5 giây cuối.
+- `VITE_BATCH_MAX_SECONDS` (mặc định `20`, từ 3 đến 28): độ dài tối đa của một lượt. Đoạn nói dài hơn được cắt ở chỗ yên nhất trong 5 giây cuối, kể cả khi người nói chưa dừng.
 
-Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq trả HTTP 429, backend chờ theo `Retry-After` (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
+Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq hoặc Gemini trả HTTP 429, backend chờ đúng thời gian dịch vụ yêu cầu (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
 
 ## Cấu hình
 
 Các khóa `app.*` nằm trong `backend/src/main/resources/application.yaml`: STT, translation, summary/title, silence, buffer, session queue, audio và WebSocket. `GEMINI_API_KEY` chỉ lấy từ môi trường; `GEMINI_BASE_URL` cho phép trỏ đến provider giả trong test. Frontend có cấu hình kết nối trong `frontend/.env.example`.
 
-PCM đầu vào là mono 16 kHz, signed 16 bit little endian, base64 trong JSON. Session ID dài 8–64 ký tự chữ/số/`_`/`-`; sequence tăng dần trên mỗi kết nối. Chunk được xử lý tuần tự theo session. Nếu dịch thất bại, bản gốc vẫn được giữ. Tóm tắt cần ít nhất 3 câu và được kích hoạt thủ công hoặc sau 30 giây không nhận audio mới.
+PCM đầu vào là mono 16 kHz, signed 16 bit little endian, base64 trong JSON. Session ID dài 8–64 ký tự chữ/số/`_`/`-`; sequence tăng dần trên mỗi kết nối. Chunk được xử lý tuần tự theo session. Nếu dịch thất bại, bản gốc vẫn được giữ. Tóm tắt cần ít nhất 3 câu và được kích hoạt thủ công hoặc sau 30 giây không nhận audio mới. Từ lần thứ hai trong cùng cuộc họp, tóm tắt tự động cần thêm ít nhất 10 câu mới (`app.summary.auto-min-new-entries`); bấm tay thì không giới hạn. Tóm tắt đang tạo khi phiên kết thúc vẫn được lưu vào lịch sử.
 
 ## Kiểm tra
 
@@ -134,6 +134,6 @@ Job dọn transcript sau 90 ngày được tắt mặc định. Sau khi kiểm t
 
 ## Phạm vi hiện tại
 
-Ứng dụng chạy một backend instance; transcript được giữ trong RAM suốt phiên và ghi vào DB theo batch. Mất kết nối kết thúc meeting, kết nối lại bắt đầu session mới. Một lần ghi DB thất bại giữ buffer để retry trong tiến trình đang chạy; restart tiến trình có thể mất dữ liệu chưa flush. Dữ liệu đã ghi được giữ trong volume PostgreSQL.
+Ứng dụng chạy một backend instance; transcript được giữ trong RAM suốt phiên và ghi vào DB theo batch. Mất kết nối kết thúc meeting, kết nối lại bắt đầu session mới. Một lần ghi DB thất bại giữ buffer để retry trong tiến trình đang chạy. Tắt backend bình thường sẽ lưu mọi cuộc họp đang mở; nếu tiến trình bị crash hoặc bị kill thì có thể mất các câu chưa ghi, thường dưới 10 câu (`app.buffer.flush-threshold`). Cuộc họp bị ngắt như vậy được đóng ở lần khởi động sau và vẫn hiện trong lịch sử. Vì bước này đóng mọi cuộc họp còn mở, không chạy hai backend trên cùng một database. Dữ liệu đã ghi được giữ trong volume PostgreSQL.
 
 Chưa có TTS, đăng nhập hay nhiều người nói. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.

@@ -18,7 +18,7 @@ public final class GeminiContent {
 
     /** Calls generateContent, retrying transient failures, and returns the first candidate's text. */
     public static String generate(RestClient client, String model, Request request, int maxRetries) {
-        return GeminiRetry.execute(maxRetries, () -> firstText(client.post()
+        return ProviderRetry.execute(maxRetries, () -> firstText(client.post()
                 .uri(GENERATE_PATH, model)
                 .body(request)
                 .retrieve()

@@ -77,9 +77,9 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
                 // An idle client may end before its first utterance without creating a meeting.
                 if ("CLOSE_SESSION".equals(dto.type())) {
                     socket.getAttributes().put(CLOSING, true);
-                    registry.send(socket, ServerMessages.sessionClosed(dto.sessionId(), 0));
+                    registry.send(socket, ServerMessages.sessionClosed(dto.sessionId(), 0, true));
                 } else {
-                    registry.send(socket, new ServerMessages.SummarySkipped("SUMMARY_SKIPPED", "NOT_ENOUGH_CONTENT"));
+                    registry.send(socket, ServerMessages.summarySkipped("NOT_ENOUGH_CONTENT"));
                 }
                 return;
             }

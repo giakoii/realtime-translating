@@ -37,7 +37,6 @@ public class PipelineListener {
             context.setAudioBytes(event.getAudioBytes());
             context.setSampleRate(event.getSampleRate());
             context.setSequenceNumber(event.getSequenceNumber());
-            context.setWebSocketSession(event.getWebSocketSession());
             context.setCapturedAt(event.getCapturedAt());
             translationPipeline.execute(context);
             if (!context.isAborted()) {
@@ -48,14 +47,10 @@ public class PipelineListener {
                 }
             }
         } catch (SpeechRecognitionException failure) {
-            boolean rateLimited = isRateLimited(failure);
-            log.warn("[TRL001] STT failed: sequence={}, rateLimited={}, cause={}", event.getSequenceNumber(),
-                    rateLimited, failure.getCause() == null ? failure.getClass().getSimpleName() : failure.getCause().getClass().getSimpleName());
-            registry.send(event.getSessionId(), ServerMessages.error("STT_FAILED",
-                    rateLimited
-                            ? (properties.groq() != null && properties.groq().enabled() ? "Groq" : "Gemini") + " API quota/rate limit exceeded (HTTP 429). Check your API key quota or wait before retrying."
-                            : "Speech transcription failed. Please try speaking again.",
-                    true, event.getSequenceNumber()));
+            int status = providerStatus(failure);
+            log.warn("[TRL001] STT failed: sequence={}, status={}, cause={}", event.getSequenceNumber(),
+                    status, failure.getCause() == null ? failure.getClass().getSimpleName() : failure.getCause().getClass().getSimpleName());
+            registry.send(event.getSessionId(), speechError(status, event.getSequenceNumber()));
         } catch (Exception failure) {
             log.warn("[TRL001] Pipeline failed: sequence={}, cause={}", event.getSequenceNumber(),
                     failure.getClass().getSimpleName());
@@ -67,12 +62,27 @@ public class PipelineListener {
         }
     }
 
-    private static boolean isRateLimited(Throwable failure) {
+    private static ServerMessages.Error speechError(int status, long sequence) {
+        if (status == 429) {
+            return ServerMessages.error("RATE_LIMITED",
+                    "Speech provider quota or rate limit exceeded (HTTP 429). Check the quota or wait before retrying.",
+                    true, sequence);
+        }
+        if (status >= 400 && status < 500) {
+            return ServerMessages.error("PROVIDER_REJECTED",
+                    "The speech provider refused the request (HTTP " + status + "). Check the API key and model name.",
+                    false, sequence);
+        }
+        return ServerMessages.error("STT_FAILED", "Speech transcription failed. Please try speaking again.", true, sequence);
+    }
+
+    /** The HTTP status the provider answered with, or 0 when there was no answer. */
+    private static int providerStatus(Throwable failure) {
         for (Throwable current = failure; current != null; current = current.getCause()) {
-            if (current instanceof RestClientResponseException response && response.getStatusCode().value() == 429) {
-                return true;
+            if (current instanceof RestClientResponseException response) {
+                return response.getStatusCode().value();
             }
         }
-        return false;
+        return 0;
     }
 }

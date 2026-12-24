@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { apiUrl } from '../lib/apiUrl'
 
@@ -41,12 +41,13 @@ function download(content: string, sessionId: string, extension: string) {
 }
 
 /** The list reloads whenever `refreshKey` changes. */
-export function HistoryPanel({ refreshKey }: { refreshKey?: string }) {
+export const HistoryPanel = memo(function HistoryPanel({ refreshKey }: { refreshKey?: string }) {
   const [page, setPage] = useState(0)
   const [history, setHistory] = useState<Page | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const latestOpen = useRef(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -60,15 +61,17 @@ export function HistoryPanel({ refreshKey }: { refreshKey?: string }) {
   async function open(meeting: Meeting) {
     setError('')
     setNotice('')
+    const request = ++latestOpen.current
     try {
       const id = encodeURIComponent(meeting.sessionId)
       const [transcript, summaries] = await Promise.all([
         getJson<Line[]>(`/api/sessions/${id}/transcript`),
         getJson<Summary[]>(`/api/sessions/${id}/summaries`),
       ])
-      setDetail({ meeting, transcript, summaries })
+      // The user may have opened another meeting while this one was loading.
+      if (request === latestOpen.current) setDetail({ meeting, transcript, summaries })
     } catch {
-      setError('Không thể tải nội dung cuộc họp.')
+      if (request === latestOpen.current) setError('Không thể tải nội dung cuộc họp.')
     }
   }
 
@@ -113,4 +116,4 @@ export function HistoryPanel({ refreshKey }: { refreshKey?: string }) {
       <div className="history-actions"><button disabled={page === 0} onClick={() => setPage(page - 1)}>Trang trước</button><button disabled={!history?.hasNext} onClick={() => setPage(page + 1)}>Trang sau</button></div>
     </>}
   </section>
-}
+})

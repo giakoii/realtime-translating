@@ -34,7 +34,7 @@ public record AppProperties(
         public record TranslationModel(
                 @DefaultValue("gemini-3.8-flash") String model,
                 @DefaultValue("0.3") double temperature,
-                @DefaultValue("500") int maxTokens,
+                @DefaultValue("1500") int maxTokens,
                 @DefaultValue("8") int timeoutSeconds,
                 @DefaultValue("2") int maxRetries
         ) {}
@@ -60,13 +60,14 @@ public record AppProperties(
             @DefaultValue("3") int minEntries,
             @DefaultValue("50") int headEntries,
             @DefaultValue("200") int tailEntries,
-            @DefaultValue("1000") int maxFullEntries
+            @DefaultValue("1000") int maxFullEntries,
+            @DefaultValue("10") int autoMinNewEntries
     ) {}
 
     public record Title(
             @DefaultValue("gemini-3.8-flash") String model,
             @DefaultValue("0.3") double temperature,
-            @DefaultValue("40") int maxTokens,
+            @DefaultValue("500") int maxTokens,
             @DefaultValue("8") int timeoutSeconds,
             @DefaultValue("1") int maxRetries,
             @DefaultValue("120") int maxLength
@@ -78,7 +79,7 @@ public record AppProperties(
     ) {}
 
     public record Buffer(
-            @DefaultValue("100") int flushThreshold,
+            @DefaultValue("10") int flushThreshold,
             @DefaultValue("5") long flushRetryCooldownSeconds,
             @DefaultValue("3") int finalFlushMaxAttempts
     ) {}

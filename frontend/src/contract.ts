@@ -10,7 +10,7 @@ export type ServerFrame =
   | { type: 'SUMMARY'; sessionId: string; triggerType: 'auto_silence' | 'manual'; messagesCount: number; generatedAt: string; summary: { rawContent: string; actionItems: ActionItem[] | null } }
   | { type: 'TITLE'; sessionId: string; title: string }
   | { type: 'SUMMARY_SKIPPED'; reason: 'NOT_ENOUGH_CONTENT' | 'NO_NEW_CONTENT' | 'IN_PROGRESS' }
-  | { type: 'SESSION_CLOSED'; sessionId: string; totalMessages: number }
+  | { type: 'SESSION_CLOSED'; sessionId: string; totalMessages: number; persisted?: boolean }
   | { type: 'ERROR'; code: string; message: string; retryable: boolean; sequenceNumber?: number }
 
 export function isServerFrame(value: unknown): value is ServerFrame {

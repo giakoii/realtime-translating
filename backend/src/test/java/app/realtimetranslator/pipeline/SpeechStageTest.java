@@ -1,5 +1,7 @@
 package app.realtimetranslator.pipeline;
 
+import app.realtimetranslator.outbound.ClientSessionRegistry;
+import app.realtimetranslator.outbound.ServerMessages;
 import app.realtimetranslator.outbound.WhisperClient;
 import app.realtimetranslator.outbound.WhisperResponse;
 import org.junit.jupiter.api.Test;
@@ -9,7 +11,8 @@ import static org.mockito.Mockito.*;
 
 class SpeechStageTest {
     private final WhisperClient client = mock(WhisperClient.class);
-    private final SpeechStage stage = new SpeechStage(client);
+    private final ClientSessionRegistry registry = mock(ClientSessionRegistry.class);
+    private final SpeechStage stage = new SpeechStage(client, registry);
 
     @Test
     void normalizesFullLanguageNameToIsoAndTrimsText() {
@@ -29,6 +32,8 @@ class SpeechStageTest {
         assertTrue(context.isAborted());
         assertEquals("Unsupported language", context.getAbortReason());
         assertNull(context.getDetectedLanguage());
+        verify(registry).send(eq("session_01"), argThat(message ->
+                message instanceof ServerMessages.Error error && error.code().equals("UNSUPPORTED_LANGUAGE")));
     }
 
     @Test
@@ -55,6 +60,7 @@ class SpeechStageTest {
 
     private PipelineContext context() {
         PipelineContext context = new PipelineContext();
+        context.setSessionId("session_01");
         context.setAudioBytes(new byte[] {0, 0});
         context.setSampleRate(16000);
         return context;

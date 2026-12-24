@@ -28,6 +28,7 @@ test('starts a fake microphone session and exercises controls and summary UI', a
       if (frame.type === 'CLOSE_SESSION') socket.send(JSON.stringify({ type: 'SESSION_CLOSED', sessionId: frame.sessionId, totalMessages: 1 }))
     })
   })
+  await page.route('**/api/sessions?*', (route) => route.fulfill({ json: { items: [], page: 0, hasNext: false } }))
   await page.context().grantPermissions(['microphone'])
   await page.goto('/')
   const hasFakeMicrophone = await page.evaluate(async () => {

@@ -40,6 +40,7 @@ public class GeminiConfigValidator implements InitializingBean {
         requireText(properties.title().model(), "app.title.model");
         positive(properties.translation().contextWindowSize(), "app.translation.context-window-size");
         positive(properties.summary().minEntries(), "app.summary.min-entries");
+        positive(properties.summary().autoMinNewEntries(), "app.summary.auto-min-new-entries");
         positive(properties.summary().headEntries(), "app.summary.head-entries");
         positive(properties.summary().tailEntries(), "app.summary.tail-entries");
         positive(properties.summary().maxFullEntries(), "app.summary.max-full-entries");

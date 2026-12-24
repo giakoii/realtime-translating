@@ -9,7 +9,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * In-memory buffer that accumulates {@link ScriptEntry} records for one meeting session.
  *
- * Serves two roles: (1) provide recent original lines as GPT context window for
+ * Serves two roles: (1) provide recent original lines as context for
  * translation coherence, and (2) stage entries for batch persist to PostgreSQL
  * instead of one INSERT per utterance.
  *
@@ -45,9 +45,9 @@ public class ScriptBuffer {
     }
 
     /**
-     * Returns N most recent original-language lines for GPT context window.
+     * Returns N most recent original-language lines for translation context.
      *
-     * Translation prompt includes recent lines so GPT-4o can maintain contextual
+     * Translation prompt includes recent lines so the model can maintain contextual
      * coherence — e.g. resolving pronouns across consecutive utterances.
      */
     public List<String> getRecentOriginalLines(int n) {
@@ -106,7 +106,7 @@ public class ScriptBuffer {
 
     /**
      * Count of entries not yet flushed. Used to trigger auto-flush when reaching
-     * threshold (default 100) to bound memory in very long meetings.
+     * threshold, which bounds how much a crash can lose.
      */
     public int unflushedCount() {
         return entries.size() - lastFlushedIndex.get();

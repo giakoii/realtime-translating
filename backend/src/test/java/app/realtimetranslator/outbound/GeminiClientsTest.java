@@ -87,6 +87,28 @@ class GeminiClientsTest {
     }
 
     @Test
+    void rateLimitWaitsAsLongAsGeminiAsksButNotForAnExhaustedQuota() throws Exception {
+        AtomicReference<String> wait = new AtomicReference<>("0.05s");
+        AtomicInteger calls = start(exchange -> {
+            if (callsPending() == 1) {
+                respond(exchange, 429, "{\"error\":{\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\","
+                        + "\"retryDelay\": \"" + wait.get() + "\"}]}}");
+            } else {
+                respond(exchange, 200, candidate("ok"));
+            }
+        });
+        GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "1")));
+        long started = System.nanoTime();
+        assertEquals("ok", client.translate("hello", "ja", "vi", List.of()));
+        assertTrue(System.nanoTime() - started < 2_000_000_000L);
+
+        calls.set(0);
+        wait.set("2970s");
+        assertThrows(RestClientException.class, () -> client.translate("hello", "ja", "vi", List.of()));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
     void transcriptionRetriesServerErrorAndParsesJsonTextPayload() throws Exception {
         AtomicInteger calls = start(exchange -> {
             if (callsPending() == 1) {

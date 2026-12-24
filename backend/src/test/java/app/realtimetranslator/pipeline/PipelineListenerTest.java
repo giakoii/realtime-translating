@@ -8,7 +8,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.nio.charset.StandardCharsets;
@@ -88,18 +91,28 @@ class PipelineListenerTest {
 
     @Test
     void speechRateLimitReportsQuotaMessage() {
+        assertSpeechError(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", true);
+    }
+
+    @Test
+    void refusedSpeechRequestPointsAtTheConfiguration() {
+        assertSpeechError(HttpStatus.UNAUTHORIZED, "PROVIDER_REJECTED", false);
+        assertSpeechError(HttpStatus.INTERNAL_SERVER_ERROR, "STT_FAILED", true);
+    }
+
+    private void assertSpeechError(HttpStatus status, String code, boolean retryable) {
+        clearInvocations(executor, registry);
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        var tooMany = HttpClientErrorException.TooManyRequests.create(
-                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests",
-                HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
-        doThrow(new SpeechRecognitionException(tooMany)).when(pipeline).execute(any());
+        RestClientResponseException response = status.is4xxClientError()
+                ? HttpClientErrorException.create(status, "", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8)
+                : HttpServerErrorException.create(status, "", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
+        doThrow(new SpeechRecognitionException(response)).when(pipeline).execute(any());
         listener.onAudioChunkReceived(event());
         verify(executor).submit(eq("session_01"), task.capture());
         task.getValue().run();
         verify(registry).send(eq("session_01"), argThat(message ->
                 message instanceof ServerMessages.Error error
-                        && error.code().equals("STT_FAILED")
-                        && error.message().contains("429")));
+                        && error.code().equals(code) && error.retryable() == retryable));
     }
 
     private AudioChunkReceived event() {

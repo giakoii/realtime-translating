@@ -12,7 +12,7 @@ import java.util.UUID;
  * @param id              UUID string, generated at creation time
  * @param sessionId       the meeting session this entry belongs to
  * @param originalText    STT result in source language
- * @param translatedText  GPT-4o translation in target language
+ * @param translatedText  translation in target language
  * @param sourceLang      ISO language code of original speech (e.g. "ja", "vi")
  * @param targetLang      ISO language code of translation output
  * @param timestamp       when the utterance was spoken (client-side)
@@ -31,9 +31,6 @@ public record ScriptEntry(
 
     /**
      * Creates a new ScriptEntry with an auto-generated UUID.
-     *
-     * A separate {@code from(TranslationCompleted)} factory will be added
-     * when the events module (TRL001) is implemented.
      */
     public static ScriptEntry create(
             String sessionId,

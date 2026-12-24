@@ -18,14 +18,18 @@ public final class ServerMessages {
                           @JsonFormat(shape = JsonFormat.Shape.STRING) Instant generatedAt, SummaryBody summary) {}
     public record Title(String type, String sessionId, String title) {}
     public record SummarySkipped(String type, String reason) {}
-    public record SessionClosed(String type, String sessionId, int totalMessages) {}
+    /** {@code persisted} is false when the last sentences are not in the database yet and are being retried. */
+    public record SessionClosed(String type, String sessionId, int totalMessages, boolean persisted) {}
     public static Ack ack(long sequenceNumber, boolean duplicate) {
         return new Ack("CHUNK_RECEIVED", sequenceNumber, duplicate ? "duplicate" : "processing");
     }
     public static Error error(String code, String message, boolean retryable, Long sequenceNumber) {
         return new Error("ERROR", code, message, retryable, sequenceNumber);
     }
-    public static SessionClosed sessionClosed(String sessionId, int totalMessages) {
-        return new SessionClosed("SESSION_CLOSED", sessionId, totalMessages);
+    public static SummarySkipped summarySkipped(String reason) {
+        return new SummarySkipped("SUMMARY_SKIPPED", reason);
+    }
+    public static SessionClosed sessionClosed(String sessionId, int totalMessages, boolean persisted) {
+        return new SessionClosed("SESSION_CLOSED", sessionId, totalMessages, persisted);
     }
 }

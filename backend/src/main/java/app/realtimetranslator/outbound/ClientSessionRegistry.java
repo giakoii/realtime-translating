@@ -4,6 +4,7 @@ import app.realtimetranslator.config.AppProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -37,6 +38,16 @@ public class ClientSessionRegistry {
     }
     public void removeUnbound(WebSocketSession socket) {
         if (!bindings.containsValue(socket.getId())) sockets.remove(socket.getId());
+    }
+    public void closeAll(CloseStatus status) {
+        for (WebSocketSession socket : sockets.values()) {
+            try {
+                socket.close(status);
+            } catch (Exception failure) {
+                log.warn("[WS001] Socket close failed: socket={}, cause={}", socket.getId(),
+                        failure.getClass().getSimpleName());
+            }
+        }
     }
     public void send(String sessionId, Object message) {
         String socketId = bindings.get(sessionId);

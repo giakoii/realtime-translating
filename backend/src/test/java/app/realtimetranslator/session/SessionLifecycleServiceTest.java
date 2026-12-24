@@ -13,7 +13,6 @@ import org.springframework.web.socket.WebSocketSession;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -123,28 +122,46 @@ class SessionLifecycleServiceTest {
     }
 
     @Test
-    void runIfOpen_isAtomicWithCloseTransition() throws Exception {
+    void close_tellsTheClientWhetherTheMeetingWasSaved() {
         lifecycle.open("session-1", socket);
-        CountDownLatch publicationStarted = new CountDownLatch(1);
-        CountDownLatch releasePublication = new CountDownLatch(1);
+        doThrow(new IllegalStateException("database unavailable"))
+                .when(persistService).endSession("session-1");
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var published = executor.submit(() -> lifecycle.runIfOpen("session-1", () -> {
-                publicationStarted.countDown();
-                await(releasePublication);
-            }));
-            assertTrue(publicationStarted.await(2, TimeUnit.SECONDS));
-            var closed = executor.submit(() -> lifecycle.close("session-1"));
+        lifecycle.close("session-1");
 
-            Thread.sleep(100);
-            assertFalse(closed.isDone());
-            releasePublication.countDown();
-            assertTrue(published.get(2, TimeUnit.SECONDS));
-            closed.get(2, TimeUnit.SECONDS);
-        }
+        verify(registry, timeout(2_000)).send("session-1", ServerMessages.sessionClosed("session-1", 0, false));
+    }
 
-        verify(persistService, timeout(2_000)).endSession("session-1");
-        assertFalse(lifecycle.runIfOpen("session-1", () -> fail("must not run after close")));
+    @Test
+    void closeAll_savesAcceptedWorkAndRefusesNewSessions() {
+        ScriptBuffer buffer = lifecycle.open("session-1", socket);
+        taskExecutor.submit("session-1", () -> buffer.add(entry()));
+        doAnswer(invocation -> {
+            assertEquals(1, buffer.size());
+            repository.remove("session-1");
+            return null;
+        }).when(persistService).endSession("session-1");
+
+        lifecycle.closeAll();
+
+        verify(registry).closeAll(any());
+        verify(persistService, times(1)).endSession("session-1");
+        assertThrows(IllegalStateException.class, () -> lifecycle.open("session-2", socket));
+    }
+
+    @Test
+    void closeAll_savesTheTranscriptEvenWhenAProviderCallOutlastsTheDrain() throws Exception {
+        lifecycle.open("session-1", socket).add(entry());
+        CountDownLatch started = new CountDownLatch(1);
+        taskExecutor.submit("session-1", () -> {
+            started.countDown();
+            await(new CountDownLatch(1));
+        });
+        assertTrue(started.await(2, TimeUnit.SECONDS));
+
+        lifecycle.closeAll();
+
+        verify(persistService, atLeastOnce()).endSession("session-1");
     }
 
     private AppProperties properties() {

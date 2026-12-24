@@ -22,7 +22,7 @@ class AppPropertiesTest {
         assertEquals("gemini-3.8-flash", properties.gemini().translation().model());
         assertEquals(5, properties.translation().contextWindowSize());
         assertEquals(3, properties.summary().minEntries());
-        assertEquals(100, properties.buffer().flushThreshold());
+        assertEquals(10, properties.buffer().flushThreshold());
         assertEquals("ja", properties.session().defaultSourceLang());
         assertEquals(16000, properties.audio().sampleRate());
         assertEquals(false, properties.logging().logTranscripts());

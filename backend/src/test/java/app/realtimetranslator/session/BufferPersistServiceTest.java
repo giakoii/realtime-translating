@@ -44,12 +44,12 @@ class BufferPersistServiceTest {
     }
 
     @Test
-    void createMeeting_savesMeetingEntity() {
+    void getOrCreateMeeting_savesMeetingEntity() {
         MeetingEntity saved = new MeetingEntity();
         saved.setId(MEETING_ID);
         when(meetingRepository.save(any())).thenReturn(saved);
 
-        UUID id = service.createMeeting(SESSION_ID, "ja", "vi");
+        UUID id = service.getOrCreateMeeting(SESSION_ID, "ja", "vi");
 
         assertEquals(MEETING_ID, id);
 

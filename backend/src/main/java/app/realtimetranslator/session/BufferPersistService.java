@@ -4,13 +4,14 @@ import app.realtimetranslator.session.entity.MeetingEntity;
 import app.realtimetranslator.session.entity.MessageEntity;
 import app.realtimetranslator.session.repository.MeetingRepository;
 import app.realtimetranslator.session.repository.MessageRepository;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.OptionalInt;
@@ -24,11 +25,20 @@ import java.util.concurrent.locks.ReentrantLock;
 public class BufferPersistService {
 
     private static final DateTimeFormatter FALLBACK_TITLE =
-            DateTimeFormatter.ofPattern("'Meeting' yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("'Meeting' yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     private final SessionRepository sessionRepository;
     private final MeetingRepository meetingRepository;
     private final MessageRepository messageRepository;
+
+    /** Meetings cut off by a crash would otherwise stay hidden from the history forever. */
+    @PostConstruct
+    void endInterruptedMeetings() {
+        int ended = meetingRepository.endInterrupted();
+        if (ended > 0) {
+            log.warn("[BUF001] Ended {} meeting(s) interrupted by the last shutdown", ended);
+        }
+    }
 
     /**
      * Returns the existing meeting or creates it. The database unique constraint is
@@ -54,11 +64,6 @@ public class BufferPersistService {
             MeetingEntity winner = meetingRepository.findBySessionId(sessionId).orElseThrow(() -> race);
             return requireActive(winner).getId();
         }
-    }
-
-    /** Kept as a compatibility alias for callers from the original BUF001 feature. */
-    public UUID createMeeting(String sessionId, String sourceLang, String targetLang) {
-        return getOrCreateMeeting(sessionId, sourceLang, targetLang);
     }
 
     /** Flushes one stable snapshot, blocking behind another flush for this session. */

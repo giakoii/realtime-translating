@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActionItem, ServerFrame } from '../contract'
 import { audioFrame } from '../lib/audio'
 import { AudioBatcher, SAMPLE_RATE, setting } from '../lib/audioBatcher'
+import { errorMessage } from '../lib/errorMessages'
 import { reconnectDelay, SessionSocket } from '../lib/sessionSocket'
 import { useVad } from './useVad'
 
@@ -62,7 +63,7 @@ export function useAudioSession() {
     if (speaking) batcher.speechStarted()
     else batcher.speechStopped()
   }, [batcher])
-  const mic = useVad(onSpeechEnd, onSpeechActivity)
+  const mic = useVad(onSpeechEnd, onSpeechActivity, batchMaxSeconds + 1) // Longer than a batch, so the batcher picks a quiet place to cut.
   const stopMic = mic.stop
   const pauseMic = mic.pause
   const resumeMic = mic.resume
@@ -82,9 +83,10 @@ export function useAudioSession() {
       }[frame.reason])
     } else if (frame.type === 'ERROR') {
       const fatal = FATAL_ERRORS.includes(frame.code)
-      setError({ message: frame.message, temporary: !fatal })
+      const message = errorMessage(frame)
+      setError({ message, temporary: !fatal })
       // The summary panel is waiting for an answer only when a summary was what failed.
-      if (frame.code === 'SUMMARY_FAILED') setNotice(frame.message)
+      if (frame.code === 'SUMMARY_FAILED') setNotice(message)
       if (fatal) {
         intentional.current = true
         live.current = false
@@ -104,7 +106,9 @@ export function useAudioSession() {
       batcher.clear()
       stopMic()
       setState('closed')
-      setNotice(`Đã kết thúc phiên (${frame.totalMessages} câu).`)
+      setNotice(frame.persisted === false
+        ? `Đã kết thúc phiên (${frame.totalMessages} câu) nhưng chưa lưu được hết. Máy chủ sẽ thử lại trong ít phút, đừng tắt máy chủ.`
+        : `Đã kết thúc phiên (${frame.totalMessages} câu).`)
       socket.current?.close()
     }
   }, [batcher, stopMic])
@@ -134,6 +138,7 @@ export function useAudioSession() {
           return
         }
         socketReady.current = true
+        attempts.current = 0
         setConnected(true)
         if (reconnecting) {
           setError(null)
@@ -184,7 +189,7 @@ export function useAudioSession() {
     setError(null)
     connect(false)
     try {
-      await mic.start(selectedDeviceId || undefined)
+      if (!(await mic.start(selectedDeviceId || undefined))) return
       micReady.current = true
       if (socketReady.current && !intentional.current) {
         if (paused.current) setState('paused')
@@ -197,19 +202,20 @@ export function useAudioSession() {
       batcher.clear()
       generation.current++
       socket.current?.close()
+      setConnected(false)
       setState('error')
     }
   }, [batcher, connect, mic, selectedDeviceId])
 
   const selectDevice = useCallback(async (deviceId: string) => {
     setSelectedDeviceId(deviceId)
-    if (!micReady.current && state !== 'live' && state !== 'paused') return
+    if (state !== 'live' && state !== 'paused') return
     setError(null)
-    batcher.flush()
     stopMic()
+    batcher.flush()
     micReady.current = false
     try {
-      await mic.start(deviceId || undefined)
+      if (!(await mic.start(deviceId || undefined))) return
       micReady.current = true
       if (paused.current) {
         pauseMic()
@@ -218,23 +224,34 @@ export function useAudioSession() {
         live.current = socketReady.current && !intentional.current
       }
     } catch {
+      // Nothing is being recorded: show that, and let the user pick another device or resume.
+      paused.current = true
       live.current = false
+      setState('paused')
     }
   }, [batcher, mic, pauseMic, state, stopMic])
 
   const pause = useCallback(() => {
-    paused.current = true
+    pauseMic() // Hands over the sentence in progress, so it must come before the flush.
     batcher.flush()
-    pauseMic()
+    paused.current = true
     live.current = false
     setState('paused')
   }, [batcher, pauseMic])
-  const resume = useCallback(() => {
+  const resume = useCallback(async () => {
+    if (micReady.current) resumeMic()
+    else {
+      try {
+        if (!(await mic.start(selectedDeviceId || undefined))) return
+        micReady.current = true
+      } catch {
+        return
+      }
+    }
     paused.current = false
-    resumeMic()
     live.current = true
     setState('live')
-  }, [resumeMic])
+  }, [mic, resumeMic, selectedDeviceId])
   const requestSummary = useCallback(() => {
     if (socket.current?.readyState === WebSocket.OPEN) {
       batcher.flush()
@@ -243,14 +260,15 @@ export function useAudioSession() {
     }
   }, [batcher])
   const end = useCallback(() => {
-    batcher.flush() // Before CLOSE_SESSION, so the last words are saved.
+    // Before CLOSE_SESSION, so the last words are saved.
+    stopMic()
+    batcher.flush()
     intentional.current = true
     live.current = false
     micReady.current = false
     paused.current = false
     closeRequested.current = false
     setState('closing')
-    stopMic()
     if (retryTimer.current !== undefined) window.clearTimeout(retryTimer.current)
     retryTimer.current = undefined
     if (socket.current?.readyState === WebSocket.OPEN) {

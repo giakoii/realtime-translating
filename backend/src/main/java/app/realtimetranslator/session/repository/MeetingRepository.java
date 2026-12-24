@@ -36,6 +36,21 @@ public interface MeetingRepository extends JpaRepository<MeetingEntity, UUID> {
     @Query("update MeetingEntity m set m.endedAt = :endedAt where m.id = :id and m.endedAt is null")
     int markEndedIfNull(@Param("id") UUID id, @Param("endedAt") Instant endedAt);
 
+    /**
+     * Ends every open meeting at the time of its last saved message. Only correct at
+     * startup, when no session of this single backend instance can be running.
+     */
+    @Modifying
+    @Transactional
+    @Query(nativeQuery = true, value = """
+            UPDATE meetings SET
+                ended_at = GREATEST(started_at,
+                    (SELECT max(msg.created_at) FROM messages msg WHERE msg.meeting_id = meetings.id)),
+                total_messages = (SELECT count(*) FROM messages msg WHERE msg.meeting_id = meetings.id)
+            WHERE ended_at IS NULL
+            """)
+    int endInterrupted();
+
     @Modifying
     @Transactional
     @Query("update MeetingEntity m set m.totalMessages = :totalMessages where m.id = :id")

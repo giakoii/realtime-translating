@@ -137,7 +137,7 @@ class AudioWebSocketHandlerTest {
         verify(lifecycle, never()).open(anyString(), any());
         verify(publisher, never()).publishEvent(any());
         verify(registry).send(socket, new ServerMessages.SummarySkipped("SUMMARY_SKIPPED", "NOT_ENOUGH_CONTENT"));
-        verify(registry).send(socket, ServerMessages.sessionClosed(SESSION, 0));
+        verify(registry).send(socket, ServerMessages.sessionClosed(SESSION, 0, true));
     }
 
     @Test
