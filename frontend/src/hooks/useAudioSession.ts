@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActionItem, ServerFrame } from '../contract'
 import { audioFrame } from '../lib/audio'
+import { AudioBatcher, SAMPLE_RATE, setting } from '../lib/audioBatcher'
 import { reconnectDelay, SessionSocket } from '../lib/sessionSocket'
 import { useVad } from './useVad'
 
 export type SessionState = 'idle' | 'connecting' | 'live' | 'paused' | 'closing' | 'closed' | 'error'
 export type Subtitle = Extract<ServerFrame, { type: 'TRANSLATION' }>
 const url = import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws/audio'
+const batchPauseMs = setting(import.meta.env.VITE_BATCH_PAUSE_MS, 1500, 0, 10_000)
+const batchMaxSeconds = setting(import.meta.env.VITE_BATCH_MAX_SECONDS, 20, 3, 28) // The server accepts at most 30 s.
+// The last batch is still being transcribed, and may be waiting out a rate limit, when the session ends.
+const CLOSE_TIMEOUT_MS = 30_000
+const ERROR_VISIBLE_MS = 8_000
+const FATAL_ERRORS = ['SESSION_ENDED', 'SESSION_BUSY']
 
 function newSessionId(): string {
   const d = new Date()
@@ -23,7 +30,7 @@ export function useAudioSession() {
   const [summary, setSummary] = useState('')
   const [actionItems, setActionItems] = useState<ActionItem[]>([])
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ message: string; temporary: boolean } | null>(null)
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
 
   const socket = useRef<SessionSocket | null>(null)
@@ -40,21 +47,22 @@ export function useAudioSession() {
   const paused = useRef(false)
   const generation = useRef(0)
 
-  const sendAudio = useCallback((audio: Float32Array) => {
-    if (live.current && socket.current?.readyState === WebSocket.OPEN) {
-      const minSamples = 3_200 // Ignore segments shorter than 200 ms at 16 kHz.
-      const maxSamplesPerFrame = 48_000 // 3 s / 96 KB PCM, safely under the JSON frame limit.
-      if (audio.length < minSamples) return
-      const chunkCount = Math.ceil(audio.length / maxSamplesPerFrame)
-      const chunkSize = Math.ceil(audio.length / chunkCount)
-      const capturedAt = Date.now() - (audio.length / 16_000) * 1000
-      for (let offset = 0; offset < audio.length; offset += chunkSize) {
-        const timestamp = new Date(capturedAt + (offset / 16_000) * 1000).toISOString()
-        socket.current.send(audioFrame(session.current, sequence.current++, audio.subarray(offset, offset + chunkSize), timestamp))
-      }
-    }
-  }, [])
-  const mic = useVad(sendAudio)
+  const [batcher] = useState(() => new AudioBatcher({
+    pauseMs: batchPauseMs,
+    maxSeconds: batchMaxSeconds,
+    emit: (audio, capturedAt) => {
+      if (socket.current?.readyState !== WebSocket.OPEN) return
+      socket.current.send(audioFrame(session.current, sequence.current++, audio, new Date(capturedAt).toISOString()))
+    },
+  }))
+  const onSpeechEnd = useCallback((audio: Float32Array) => {
+    if (live.current) batcher.add(audio, Date.now() - (audio.length / SAMPLE_RATE) * 1000)
+  }, [batcher])
+  const onSpeechActivity = useCallback((speaking: boolean) => {
+    if (speaking) batcher.speechStarted()
+    else batcher.speechStopped()
+  }, [batcher])
+  const mic = useVad(onSpeechEnd, onSpeechActivity)
   const stopMic = mic.stop
   const pauseMic = mic.pause
   const resumeMic = mic.resume
@@ -73,12 +81,15 @@ export function useAudioSession() {
         IN_PROGRESS: 'Đang tạo tóm tắt, vui lòng chờ.',
       }[frame.reason])
     } else if (frame.type === 'ERROR') {
-      setError(frame.message)
-      setNotice(frame.message)
-      if (frame.code === 'SESSION_ENDED' || frame.code === 'SESSION_BUSY') {
+      const fatal = FATAL_ERRORS.includes(frame.code)
+      setError({ message: frame.message, temporary: !fatal })
+      // The summary panel is waiting for an answer only when a summary was what failed.
+      if (frame.code === 'SUMMARY_FAILED') setNotice(frame.message)
+      if (fatal) {
         intentional.current = true
         live.current = false
         micReady.current = false
+        batcher.clear()
         stopMic()
         setState('error')
         socket.current?.close()
@@ -90,21 +101,23 @@ export function useAudioSession() {
       closeTimer.current = undefined
       live.current = false
       micReady.current = false
+      batcher.clear()
       stopMic()
       setState('closed')
       setNotice(`Đã kết thúc phiên (${frame.totalMessages} câu).`)
       socket.current?.close()
     }
-  }, [stopMic])
+  }, [batcher, stopMic])
 
-  const connect = useCallback((fresh: boolean) => {
+  const connect = useCallback((reconnecting: boolean) => {
     if (retryTimer.current !== undefined) window.clearTimeout(retryTimer.current)
     retryTimer.current = undefined
     const ownGeneration = ++generation.current
-    if (fresh) {
-      session.current = newSessionId()
-      setSessionId(session.current)
-      sequence.current = 0
+    batcher.clear()
+    session.current = newSessionId()
+    setSessionId(session.current)
+    sequence.current = 0
+    if (!reconnecting) {
       setLines([])
       setTitle('')
       setSummary('')
@@ -122,6 +135,10 @@ export function useAudioSession() {
         }
         socketReady.current = true
         setConnected(true)
+        if (reconnecting) {
+          setError(null)
+          setNotice('Đã kết nối lại bằng phiên mới. Phụ đề trước đó vẫn được giữ trên màn hình.')
+        }
         if (micReady.current && !paused.current) {
           setState('live')
           live.current = true
@@ -149,13 +166,14 @@ export function useAudioSession() {
         }
         if (intentional.current) return
         live.current = false
+        batcher.clear()
         setNotice('Đã mất kết nối. Đang mở phiên mới…')
         const delay = reconnectDelay(attempts.current++)
         retryTimer.current = window.setTimeout(() => connect(true), delay)
       },
     })
     socket.current = currentSocket
-  }, [onMessage])
+  }, [batcher, onMessage])
 
   const start = useCallback(async () => {
     intentional.current = false
@@ -163,8 +181,8 @@ export function useAudioSession() {
     micReady.current = false
     socketReady.current = false
     attempts.current = 0
-    setError('')
-    connect(true)
+    setError(null)
+    connect(false)
     try {
       await mic.start(selectedDeviceId || undefined)
       micReady.current = true
@@ -176,17 +194,18 @@ export function useAudioSession() {
       intentional.current = true
       live.current = false
       micReady.current = false
+      batcher.clear()
       generation.current++
       socket.current?.close()
       setState('error')
-      setError(mic.error || 'Không thể truy cập micro.')
     }
-  }, [connect, mic, selectedDeviceId])
+  }, [batcher, connect, mic, selectedDeviceId])
 
   const selectDevice = useCallback(async (deviceId: string) => {
     setSelectedDeviceId(deviceId)
     if (!micReady.current && state !== 'live' && state !== 'paused') return
-    setError('')
+    setError(null)
+    batcher.flush()
     stopMic()
     micReady.current = false
     try {
@@ -200,16 +219,16 @@ export function useAudioSession() {
       }
     } catch {
       live.current = false
-      setError(mic.error || 'Không thể chuyển sang thiết bị micro đã chọn.')
     }
-  }, [mic, pauseMic, state, stopMic])
+  }, [batcher, mic, pauseMic, state, stopMic])
 
   const pause = useCallback(() => {
     paused.current = true
+    batcher.flush()
     pauseMic()
     live.current = false
     setState('paused')
-  }, [pauseMic])
+  }, [batcher, pauseMic])
   const resume = useCallback(() => {
     paused.current = false
     resumeMic()
@@ -218,11 +237,13 @@ export function useAudioSession() {
   }, [resumeMic])
   const requestSummary = useCallback(() => {
     if (socket.current?.readyState === WebSocket.OPEN) {
+      batcher.flush()
       socket.current.send({ type: 'MANUAL_SUMMARY', sessionId: session.current })
       setNotice('Đang yêu cầu tóm tắt…')
     }
-  }, [])
+  }, [batcher])
   const end = useCallback(() => {
+    batcher.flush() // Before CLOSE_SESSION, so the last words are saved.
     intentional.current = true
     live.current = false
     micReady.current = false
@@ -241,21 +262,28 @@ export function useAudioSession() {
         setConnected(false)
         setState('closed')
         setNotice('Đã ngắt kết nối. Máy chủ chưa xác nhận lưu phiên.')
-      }, 5000)
+      }, CLOSE_TIMEOUT_MS)
     } else {
       generation.current++
       socket.current?.close()
       setState('closed')
     }
-  }, [stopMic])
+  }, [batcher, stopMic])
+
+  useEffect(() => {
+    if (!error?.temporary) return
+    const timer = window.setTimeout(() => setError(null), ERROR_VISIBLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [error])
 
   useEffect(() => () => {
     intentional.current = true
     generation.current++
     if (retryTimer.current !== undefined) window.clearTimeout(retryTimer.current)
     if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current)
+    batcher.clear()
     socket.current?.close()
-  }, [])
+  }, [batcher])
 
   return {
     state,
@@ -266,7 +294,7 @@ export function useAudioSession() {
     summary,
     actionItems,
     notice,
-    error,
+    error: error?.message ?? '',
     micError: mic.error,
     devices: mic.devices ?? [],
     selectedDeviceId,

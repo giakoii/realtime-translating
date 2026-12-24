@@ -50,7 +50,7 @@ app:
     translation:
       model: ${GEMINI_MODEL:gemini-3.8-flash}
       temperature: 0.3
-      max-tokens: 500
+      max-tokens: 1500
       timeout-seconds: 8
       max-retries: 2
   translation:
@@ -68,7 +68,7 @@ app:
   title:
     model: ${GEMINI_MODEL:gemini-3.8-flash}
     temperature: 0.3
-    max-tokens: 40
+    max-tokens: 500
     timeout-seconds: 8
     max-retries: 1
     max-length: 120

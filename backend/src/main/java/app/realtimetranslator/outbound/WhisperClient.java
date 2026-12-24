@@ -34,7 +34,7 @@ public class WhisperClient {
     public WhisperClient(AppProperties properties) {
         var gemini = properties.gemini();
         var stt = gemini.stt();
-        this.groqClient = properties.groq().enabled() ? new GroqClient(properties.groq(), Duration.ofSeconds(stt.timeoutSeconds())) : null;
+        this.groqClient = properties.groq().enabled() ? new GroqClient(properties.groq(), Duration.ofSeconds(stt.timeoutSeconds()), stt.maxRetries()) : null;
         this.model = stt.model();
         this.maxRetries = stt.maxRetries();
         this.restClient = GeminiHttp.newClient(gemini.baseUrl(), gemini.apiKey(),
@@ -49,7 +49,7 @@ public class WhisperClient {
                 List.of(new GeminiContent.Content("user", List.of(
                         new GeminiContent.Part(TRANSCRIPTION_PROMPT, null),
                         GeminiContent.audio(Base64.getEncoder().encodeToString(wavAudio))))),
-                new GeminiContent.GenerationConfig(0, 1024, "application/json"));
+                new GeminiContent.GenerationConfig(0, 4096, "application/json"));
         return parse(GeminiContent.generate(restClient, model, request, maxRetries));
     }
 

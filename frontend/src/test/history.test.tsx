@@ -19,3 +19,17 @@ test('loads a meeting transcript and summary with action items', async () => {
   fireEvent.click(screen.getByText('← Danh sách'))
   await waitFor(() => expect(screen.getByText('Họp')).toBeInTheDocument())
 })
+
+test('reloads the list when the refresh key changes and drops an old error', async () => {
+  let items: object[] = []
+  let failing = true
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: !failing, json: async () => ({ items, hasNext: false }) })))
+  const { rerender } = render(<HistoryPanel refreshKey="live" />)
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  failing = false
+  items = [{ sessionId: 'session-456', title: 'Họp mới', startedAt: '2026-01-01T00:00:00Z', totalMessages: 2 }]
+  rerender(<HistoryPanel refreshKey="closed" />)
+  expect(await screen.findByText('Họp mới')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+

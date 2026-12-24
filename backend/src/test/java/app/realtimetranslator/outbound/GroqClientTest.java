@@ -3,10 +3,12 @@ package app.realtimetranslator.outbound;
 import app.realtimetranslator.config.AppProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,7 +40,7 @@ class GroqClientTest {
         server.start();
         try {
             var properties = new AppProperties.Groq(true, "test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "whisper-large-v3-turbo", "openai/gpt-oss-20b", "openai/gpt-oss-120b");
-            var client = new GroqClient(properties, Duration.ofSeconds(3));
+            var client = new GroqClient(properties, Duration.ofSeconds(3), 0);
             var result = client.transcribe(new byte[]{0, 0}, 16000);
             assertEquals("こんにちは", result.text());
             assertEquals("japanese", result.language());
@@ -47,6 +49,40 @@ class GroqClientTest {
             assertTrue(transcription.get().contains("RIFF"));
             assertEquals("Xin chào", client.generate(properties.translationModel(), "translate", "hello", 0.3, 500));
             assertTrue(chat.get().contains("openai/gpt-oss-20b"));
+            assertTrue(chat.get().contains("\"reasoning_effort\":\"low\""));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void waitsForShortRetryAfterButNotForAnExhaustedQuota() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var calls = new AtomicInteger();
+        var retryAfter = new AtomicReference<>("0.05");
+        server.createContext("/v1/chat/completions", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            boolean limited = calls.incrementAndGet() == 1 || !"0.05".equals(retryAfter.get());
+            byte[] response = (limited ? "{}" : "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            if (limited) exchange.getResponseHeaders().set("Retry-After", retryAfter.get());
+            exchange.sendResponseHeaders(limited ? 429 : 200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var properties = new AppProperties.Groq(true, "test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "stt", "chat", "summary");
+            var client = new GroqClient(properties, Duration.ofSeconds(3), 2);
+            assertEquals("ok", client.generate("chat", "system", "hello", 0.3, 50));
+            assertEquals(2, calls.get());
+
+            retryAfter.set("3600");
+            calls.set(0);
+            assertThrows(HttpClientErrorException.TooManyRequests.class,
+                    () -> client.generate("chat", "system", "hello", 0.3, 50));
+            assertEquals(1, calls.get());
         } finally {
             server.stop(0);
         }

@@ -35,8 +35,9 @@ async function listAudioInputs(): Promise<AudioInputDevice[]> {
   }
 }
 
-export function useVad(onSpeechEnd: (audio: Float32Array) => void) {
+export function useVad(onSpeechEnd: (audio: Float32Array) => void, onSpeechActivity?: (speaking: boolean) => void) {
   const cb = useRef(onSpeechEnd); cb.current = onSpeechEnd
+  const activity = useRef(onSpeechActivity); activity.current = onSpeechActivity
   const vad = useRef<Awaited<ReturnType<typeof MicVAD.new>> | null>(null)
   const generation = useRef(0)
   const [error, setError] = useState('')
@@ -72,10 +73,14 @@ export function useVad(onSpeechEnd: (audio: Float32Array) => void) {
           setMicLevel(computeMicLevel(frame))
         },
         onSpeechStart: () => {
-          if (ownGeneration === generation.current) setIsSpeaking(true)
+          if (ownGeneration !== generation.current) return
+          setIsSpeaking(true)
+          activity.current?.(true)
         },
         onVADMisfire: () => {
-          if (ownGeneration === generation.current) setIsSpeaking(false)
+          if (ownGeneration !== generation.current) return
+          setIsSpeaking(false)
+          activity.current?.(false)
         },
         onSpeechEnd: (audio) => {
           if (ownGeneration !== generation.current) return

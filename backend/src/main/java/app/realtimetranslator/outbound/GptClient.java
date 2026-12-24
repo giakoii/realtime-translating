@@ -21,11 +21,11 @@ public class GptClient {
     public GptClient(AppProperties properties) {
         this.properties = properties;
         this.groqTranslationClient = properties.groq().enabled()
-                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.gemini().translation().timeoutSeconds())) : null;
+                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.gemini().translation().timeoutSeconds()), properties.gemini().translation().maxRetries()) : null;
         this.groqSummaryClient = properties.groq().enabled()
-                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.summary().timeoutSeconds())) : null;
+                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.summary().timeoutSeconds()), properties.summary().maxRetries()) : null;
         this.groqTitleClient = properties.groq().enabled()
-                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.title().timeoutSeconds())) : null;
+                ? new GroqClient(properties.groq(), Duration.ofSeconds(properties.title().timeoutSeconds()), properties.title().maxRetries()) : null;
         var gemini = properties.gemini();
         this.translationClient = GeminiHttp.newClient(gemini.baseUrl(), gemini.apiKey(),
                 Duration.ofSeconds(gemini.translation().timeoutSeconds()));

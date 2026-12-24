@@ -27,6 +27,25 @@ Mở `http://localhost:5173`, cho phép microphone, rồi bắt đầu phiên. N
 
 Nếu dùng PostgreSQL có sẵn, cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. Các giá trị mặc định là `jdbc:postgresql://localhost:5432/realtime_translator`, `postgres`, `postgres`. Flyway tự tạo schema khi khởi động. Trên Linux/macOS dùng `./mvnw` thay cho `mvnw.cmd` và đặt `JAVA_HOME` theo máy.
 
+## Ứng dụng desktop (Windows)
+
+Bản desktop (Tauri) mở giao diện web trong cửa sổ riêng và thêm một cửa sổ phụ đề nổi, luôn nằm trên các ứng dụng khác. PostgreSQL và backend vẫn phải chạy như phần trên.
+
+Cần cài thêm: Rust 1.92 trở lên ([rustup](https://rustup.rs), toolchain MSVC; chạy `rustup update` nếu đã cài), [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) với mục "Desktop development with C++", và WebView2 (Windows 10/11 thường có sẵn).
+
+```powershell
+cd frontend
+npm ci
+npm run desktop         # chạy khi phát triển; tắt `npm run dev` trước vì dùng chung cổng 5173
+npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\nsis
+```
+
+Lần biên dịch đầu mất vài phút. Địa chỉ backend (`VITE_WS_URL`) được ghi cứng vào bản build, đổi địa chỉ thì phải build lại.
+
+Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. Đóng cửa sổ chính sẽ thoát ứng dụng.
+
+Ứng dụng chỉ nghe micro, chưa thu âm thanh hệ thống: khi đeo tai nghe trong cuộc họp online, tiếng của người bên kia không được dịch. Nếu micro không hoạt động, kiểm tra Windows Settings > Privacy & security > Microphone và cho phép ứng dụng desktop dùng micro.
+
 ## Sử dụng Groq từ terminal
 
 Có thể chọn Groq cho nhận dạng, dịch, tóm tắt và tiêu đề bằng biến môi trường trước khi khởi động backend:
@@ -39,6 +58,15 @@ cd backend
 ```
 
 Các model mặc định là `whisper-large-v3-turbo`, `openai/gpt-oss-20b` và `openai/gpt-oss-120b`. Có thể chọn model khác bằng `GROQ_STT_MODEL`, `GROQ_TRANSLATION_MODEL` và `GROQ_SUMMARY_MODEL`. Groq áp dụng hạn mức theo tài khoản, xem mức hiện tại tại https://console.groq.com/settings/limits. Cấu hình này được đọc khi backend khởi động.
+
+### Gói Groq miễn phí
+
+Gói miễn phí giới hạn cả số lượt gọi lẫn thời lượng audio; xem mức của tài khoản tại https://console.groq.com/settings/limits. Để tiết kiệm lượt, frontend gộp các câu nói sát nhau thành một lượt gửi:
+
+- `VITE_BATCH_PAUSE_MS` (mặc định `1500`): im lặng bao lâu thì gửi. Tính thêm khoảng 0,8 giây bộ phát hiện giọng nói cần để nhận ra câu đã dứt. Đặt `0` để gửi ngay từng câu.
+- `VITE_BATCH_MAX_SECONDS` (mặc định `20`, từ 3 đến 28): độ dài tối đa của một lượt. Đoạn nói dài hơn được cắt ở chỗ yên nhất trong 5 giây cuối.
+
+Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq trả HTTP 429, backend chờ theo `Retry-After` (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
 
 ## Cấu hình
 
@@ -108,4 +136,4 @@ Job dọn transcript sau 90 ngày được tắt mặc định. Sau khi kiểm t
 
 Ứng dụng chạy một backend instance; transcript được giữ trong RAM suốt phiên và ghi vào DB theo batch. Mất kết nối kết thúc meeting, kết nối lại bắt đầu session mới. Một lần ghi DB thất bại giữ buffer để retry trong tiến trình đang chạy; restart tiến trình có thể mất dữ liệu chưa flush. Dữ liệu đã ghi được giữ trong volume PostgreSQL.
 
-Frontend web chưa có Tauri overlay, export/history, TTS, đăng nhập hay nhiều người nói. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.
+Chưa có TTS, đăng nhập hay nhiều người nói. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.

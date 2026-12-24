@@ -1,0 +1,19 @@
+html,body,#root{margin:0;height:100%;overflow:hidden;background:transparent}
+body{font-family:"Segoe UI","Yu Gothic UI",Meiryo,system-ui,sans-serif;user-select:none}
+*{box-sizing:border-box}
+.overlay{position:relative;display:flex;flex-direction:column;height:100%;padding:8px 18px 10px;border:1px solid transparent;border-radius:12px;color:#fff;cursor:move}
+.overlay:not(.locked):hover{border-color:rgba(204,224,189,.6)}
+.overlay.locked{cursor:default}
+/* Newest text stays at the bottom; older text leaves through the top. */
+.lines{display:flex;flex:1;min-height:0;flex-direction:column;justify-content:flex-end;overflow:hidden;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.8);pointer-events:none}
+.line{opacity:.6}
+.line.newest{opacity:1}
+.lines p{margin:0;line-height:1.35;overflow-wrap:anywhere}
+.original{font-size:.7em;color:#cfdcd4}
+.translated{font-size:1em;font-weight:600}
+.lines .hint{font-size:13px;color:#cfdcd4}
+.badge{position:absolute;top:6px;left:10px;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.6);font-size:11px;pointer-events:none}
+.toolbar{position:absolute;top:6px;right:8px;z-index:1;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.overlay:hover .toolbar,.toolbar:focus-within{opacity:1}
+.toolbar button{min-width:30px;padding:3px 7px;border:0;border-radius:5px;background:rgba(0,0,0,.7);color:#fff;font:12px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+.toolbar button[aria-pressed="true"]{background:#3f7a5c}

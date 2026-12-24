@@ -3,12 +3,12 @@ import type { Subtitle } from '../hooks/useAudioSession'
 
 export function SubtitleList({ lines }: { lines: Subtitle[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const latestSequence = lines[lines.length - 1]?.sequenceNumber
+  const latest = lines[lines.length - 1]
 
   useLayoutEffect(() => {
     const container = containerRef.current
     if (container) container.scrollTop = container.scrollHeight
-  }, [latestSequence])
+  }, [latest])
 
   if (!lines.length) return <div className="empty"><span className="wave">〰</span><h2>Phụ đề sẽ hiện ở đây</h2><p>Bắt đầu phiên và nói tự nhiên. Câu mới nhất sẽ được làm nổi bật.</p></div>
 

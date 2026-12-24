@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import { apiUrl } from '../lib/apiUrl'
 
 type Meeting = { sessionId: string; title: string | null; startedAt: string; totalMessages: number; transcriptExpired: boolean }
 type Page = { items: Meeting[]; hasNext: boolean }
@@ -9,7 +10,7 @@ type ActionItem = { who: string | null; what: string; deadline: string | null }
 type Detail = { meeting: Meeting; transcript: Line[]; summaries: Summary[] }
 
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url)
+  const response = await fetch(apiUrl(url))
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json() as Promise<T>
 }
@@ -39,7 +40,8 @@ function download(content: string, sessionId: string, extension: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function HistoryPanel() {
+/** The list reloads whenever `refreshKey` changes. */
+export function HistoryPanel({ refreshKey }: { refreshKey?: string }) {
   const [page, setPage] = useState(0)
   const [history, setHistory] = useState<Page | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
@@ -48,12 +50,12 @@ export function HistoryPanel() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`/api/sessions?page=${page}&size=20`, { signal: controller.signal })
+    fetch(apiUrl(`/api/sessions?page=${page}&size=20`), { signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error(); return response.json() as Promise<Page> })
-      .then(setHistory)
+      .then(data => { setHistory(data); setError('') })
       .catch(() => { if (!controller.signal.aborted) setError('Không thể tải lịch sử cuộc họp.') })
     return () => controller.abort()
-  }, [page])
+  }, [page, refreshKey])
 
   async function open(meeting: Meeting) {
     setError('')
