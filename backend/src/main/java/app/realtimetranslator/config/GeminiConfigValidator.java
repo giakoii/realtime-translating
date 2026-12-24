@@ -5,25 +5,33 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
-public class OpenAiConfigValidator implements InitializingBean {
+public class GeminiConfigValidator implements InitializingBean {
 
     private final AppProperties properties;
 
-    public OpenAiConfigValidator(AppProperties properties) {
+    public GeminiConfigValidator(AppProperties properties) {
         this.properties = properties;
     }
 
     @Override
     public void afterPropertiesSet() {
-        var openAi = properties.openai();
-        requireText(openAi.apiKey(), "app.openai.api-key");
-        requireText(openAi.baseUrl(), "app.openai.base-url");
-        requireText(openAi.whisper().model(), "app.openai.whisper.model");
-        requireText(openAi.gpt().model(), "app.openai.gpt.model");
-        positive(openAi.whisper().timeoutSeconds(), "app.openai.whisper.timeout-seconds");
-        nonNegative(openAi.whisper().maxRetries(), "app.openai.whisper.max-retries");
-        validateModelSettings(openAi.gpt().temperature(), openAi.gpt().maxTokens(),
-                openAi.gpt().timeoutSeconds(), openAi.gpt().maxRetries(), "app.openai.gpt");
+        var gemini = properties.gemini();
+        if (properties.groq().enabled()) {
+            requireText(properties.groq().apiKey(), "app.groq.api-key");
+            requireText(properties.groq().baseUrl(), "app.groq.base-url");
+            requireText(properties.groq().sttModel(), "app.groq.stt-model");
+            requireText(properties.groq().translationModel(), "app.groq.translation-model");
+            requireText(properties.groq().summaryModel(), "app.groq.summary-model");
+        } else {
+            requireText(gemini.apiKey(), "app.gemini.api-key");
+        }
+        requireText(gemini.baseUrl(), "app.gemini.base-url");
+        requireText(gemini.stt().model(), "app.gemini.stt.model");
+        requireText(gemini.translation().model(), "app.gemini.translation.model");
+        positive(gemini.stt().timeoutSeconds(), "app.gemini.stt.timeout-seconds");
+        nonNegative(gemini.stt().maxRetries(), "app.gemini.stt.max-retries");
+        validateModelSettings(gemini.translation().temperature(), gemini.translation().maxTokens(),
+                gemini.translation().timeoutSeconds(), gemini.translation().maxRetries(), "app.gemini.translation");
         validateModelSettings(properties.summary().temperature(), properties.summary().maxTokens(),
                 properties.summary().timeoutSeconds(), properties.summary().maxRetries(), "app.summary");
         validateModelSettings(properties.title().temperature(), properties.title().maxTokens(),

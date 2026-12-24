@@ -41,6 +41,7 @@ public class SpeechStage implements PipelineStage {
         context.setOriginalText(response.text().trim());
         var language = LanguageCodes.toIso(response.language());
         if (language.isEmpty()) {
+            log.debug("[STT001] Unsupported language returned by STT: {}", response.language());
             context.abort("Unsupported language");
             return;
         }

@@ -2,6 +2,8 @@ package app.realtimetranslator.session.repository;
 
 import app.realtimetranslator.session.entity.MeetingEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +23,8 @@ public interface MeetingRepository extends JpaRepository<MeetingEntity, UUID> {
      * Used by BufferPersistService to find the meeting FK for batch message insert.
      */
     Optional<MeetingEntity> findBySessionId(String sessionId);
+
+    Page<MeetingEntity> findByEndedAtIsNotNullOrderByStartedAtDescIdDesc(Pageable pageable);
 
     @Modifying
     @Transactional

@@ -1,5 +1,5 @@
 app:
-  openai:
+  gemini:
     api-key: test-key
 
 spring:

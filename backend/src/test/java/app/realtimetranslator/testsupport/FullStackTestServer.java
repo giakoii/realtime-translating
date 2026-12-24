@@ -37,18 +37,18 @@ public final class FullStackTestServer {
         String databaseUsername = environmentOrDefault("TEST_DATABASE_USERNAME", "postgres");
         String databasePassword = environmentOrDefault("TEST_DATABASE_PASSWORD", "postgres");
 
-        FakeOpenAiServer openAi = new FakeOpenAiServer();
-        openAi.useDeterministicDefaults();
+        FakeGeminiServer gemini = new FakeGeminiServer();
+        gemini.useDeterministicDefaults();
 
         String[] testArgs = {
                 "--server.port=" + BACKEND_PORT,
                 "--spring.datasource.url=" + databaseUrl,
                 "--spring.datasource.username=" + databaseUsername,
                 "--spring.datasource.password=" + databasePassword,
-                "--app.openai.api-key=test-key",
-                "--app.openai.base-url=" + openAi.baseUrl(),
-                "--app.openai.whisper.max-retries=0",
-                "--app.openai.gpt.max-retries=0",
+                "--app.gemini.api-key=test-key",
+                "--app.gemini.base-url=" + gemini.baseUrl(),
+                "--app.gemini.stt.max-retries=0",
+                "--app.gemini.translation.max-retries=0",
                 "--app.summary.max-retries=0",
                 "--app.summary.min-entries=3",
                 "--app.title.max-retries=0",
@@ -68,13 +68,13 @@ public final class FullStackTestServer {
 
         Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(() -> {
             verifier.stop(0);
-            openAi.close();
+            gemini.close();
             context.close();
         }));
 
         System.out.printf(
-                "FULL_STACK_READY backend=ws://127.0.0.1:%d/ws/audio verify=http://127.0.0.1:%d/verify fakeOpenAi=%s%n",
-                BACKEND_PORT, VERIFY_PORT, openAi.baseUrl());
+                "FULL_STACK_READY backend=ws://127.0.0.1:%d/ws/audio verify=http://127.0.0.1:%d/verify fakeGemini=%s%n",
+                BACKEND_PORT, VERIFY_PORT, gemini.baseUrl());
         new CountDownLatch(1).await();
     }
 

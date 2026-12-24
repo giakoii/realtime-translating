@@ -1,63 +1,66 @@
 package app.realtimetranslator.outbound;
 
 import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
 
 import app.realtimetranslator.config.AppProperties;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Synchronous client for OpenAI audio transcription. */
+/**
+ * Synchronous speech-to-text client. Sends PCM audio to Gemini and reads back the transcript
+ * and its ISO 639-1 language code as JSON.
+ */
 @Component
 public class WhisperClient {
-    private static final String TRANSCRIPTIONS_PATH = "/audio/transcriptions";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String TRANSCRIPTION_PROMPT = """
+            Transcribe the speech in this audio exactly as spoken, in its original language.
+            The speaker is using Japanese ("ja") or Vietnamese ("vi").
+            Identify the spoken language as an ISO 639-1 code ("ja" or "vi").
+            Return only JSON: {"text": "<transcript>", "language": "<ISO 639-1 code>"}.
+            If there is only noise or no clear speech, return {"text": "", "language": ""}.
+            """;
 
     private final RestClient restClient;
-    private final String transcriptionsUrl;
+    private final GroqClient groqClient;
     private final String model;
     private final int maxRetries;
 
     public WhisperClient(AppProperties properties) {
-        var openAi = properties.openai();
-        var whisper = openAi.whisper();
-        this.model = whisper.model();
-        this.maxRetries = whisper.maxRetries();
-        this.transcriptionsUrl = OpenAiHttp.endpoint(openAi.baseUrl(), TRANSCRIPTIONS_PATH);
-        this.restClient = OpenAiHttp.newClient(openAi.baseUrl(), openAi.apiKey(),
-                Duration.ofSeconds(whisper.timeoutSeconds()));
+        var gemini = properties.gemini();
+        var stt = gemini.stt();
+        this.groqClient = properties.groq().enabled() ? new GroqClient(properties.groq(), Duration.ofSeconds(stt.timeoutSeconds())) : null;
+        this.model = stt.model();
+        this.maxRetries = stt.maxRetries();
+        this.restClient = GeminiHttp.newClient(gemini.baseUrl(), gemini.apiKey(),
+                Duration.ofSeconds(stt.timeoutSeconds()));
     }
 
     public WhisperResponse transcribe(byte[] pcmAudio, int sampleRate) {
+        if (groqClient != null) return groqClient.transcribe(pcmAudio, sampleRate);
         byte[] wavAudio = AudioConverter.addWavHeader(pcmAudio, sampleRate, 1, 16);
-        return OpenAiRetry.execute(maxRetries, () -> doTranscribe(wavAudio));
+        var request = new GeminiContent.Request(
+                null,
+                List.of(new GeminiContent.Content("user", List.of(
+                        new GeminiContent.Part(TRANSCRIPTION_PROMPT, null),
+                        GeminiContent.audio(Base64.getEncoder().encodeToString(wavAudio))))),
+                new GeminiContent.GenerationConfig(0, 1024, "application/json"));
+        return parse(GeminiContent.generate(restClient, model, request, maxRetries));
     }
 
-    private WhisperResponse doTranscribe(byte[] wavAudio) {
-        var audioResource = new ByteArrayResource(wavAudio) {
-            @Override
-            public String getFilename() {
-                return "audio.wav";
-            }
-        };
-
-        var fileHeaders = new HttpHeaders();
-        fileHeaders.setContentType(MediaType.parseMediaType("audio/wav"));
-        fileHeaders.setContentDispositionFormData("file", audioResource.getFilename());
-
-        var body = new LinkedMultiValueMap<String, Object>();
-        body.add("file", new HttpEntity<>(audioResource, fileHeaders));
-        body.add("model", model);
-        body.add("response_format", "verbose_json");
-
-        return restClient.post()
-                .uri(transcriptionsUrl)
-                .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(body)
-                .retrieve()
-                .body(WhisperResponse.class);
+    private static WhisperResponse parse(String json) {
+        try {
+            var response = JSON.readValue(json, WhisperResponse.class);
+            return new WhisperResponse(
+                    response.text() == null ? "" : response.text(),
+                    response.language() == null ? "" : response.language());
+        } catch (JacksonException malformed) {
+            throw new RestClientException("Gemini returned a malformed transcription payload", malformed);
+        }
     }
 }

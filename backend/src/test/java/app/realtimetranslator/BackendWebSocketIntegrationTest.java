@@ -6,7 +6,7 @@ import app.realtimetranslator.session.repository.MeetingRepository;
 import app.realtimetranslator.session.repository.MessageRepository;
 import app.realtimetranslator.session.repository.SummaryRepository;
 import app.realtimetranslator.testsupport.AbstractPostgresIntegrationTest;
-import app.realtimetranslator.testsupport.FakeOpenAiServer;
+import app.realtimetranslator.testsupport.FakeGeminiServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,24 +46,24 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "app.buffer.flush-threshold=3",
                 "app.silence.threshold-seconds=3600",
-                "app.openai.whisper.max-retries=0",
-                "app.openai.gpt.max-retries=0",
+                "app.gemini.stt.max-retries=0",
+                "app.gemini.translation.max-retries=0",
                 "app.summary.max-retries=0",
                 "app.title.max-retries=0"
         })
 @ExtendWith(OutputCaptureExtension.class)
 class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final FakeOpenAiServer OPEN_AI = new FakeOpenAiServer();
+    private static final FakeGeminiServer GEMINI = new FakeGeminiServer();
 
     @DynamicPropertySource
     static void providerProperties(DynamicPropertyRegistry registry) {
-        registry.add("app.openai.base-url", OPEN_AI::baseUrl);
+        registry.add("app.gemini.base-url", GEMINI::baseUrl);
     }
 
     @AfterAll
     static void stopProvider() {
-        OPEN_AI.close();
+        GEMINI.close();
     }
 
     @LocalServerPort
@@ -89,11 +89,11 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void fullFlowAcceptsLargeFramesPreservesOrderSummarizesTitlesAndCloses(CapturedOutput output) throws Exception {
         for (int sequence = 0; sequence < 4; sequence++) {
-            OPEN_AI.enqueueTranscription("発言 " + sequence, "japanese");
-            OPEN_AI.enqueueChatCompletion("Bản dịch " + sequence);
+            GEMINI.enqueueTranscription("発言 " + sequence, "japanese");
+            GEMINI.enqueueText("Bản dịch " + sequence);
         }
-        OPEN_AI.enqueueChatCompletion("{\"content\":\"## Tóm tắt\",\"actionItems\":[{\"who\":\"Lan\",\"what\":\"Review\",\"deadline\":null}]}");
-        OPEN_AI.enqueueChatCompletion("Cuộc họp kiểm thử");
+        GEMINI.enqueueText("{\"content\":\"## Tóm tắt\",\"actionItems\":[{\"who\":\"Lan\",\"what\":\"Review\",\"deadline\":null}]}");
+        GEMINI.enqueueText("Cuộc họp kiểm thử");
 
         BlockingQueue<String> inbound = new LinkedBlockingQueue<>();
         var client = new StandardWebSocketClient();
@@ -146,8 +146,8 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(messages).extracting(MessageEntity::getSequenceNumber).containsExactly(0L, 1L, 2L, 3L);
         assertThat(summaryRepository.findByMeetingIdOrderByGeneratedAtDesc(meeting.getId())).hasSize(1);
         assertThat(meeting.getTitle()).isEqualTo("Cuộc họp kiểm thử");
-        assertThat(OPEN_AI.requestCount(FakeOpenAiServer.TRANSCRIPTIONS_PATH)).isEqualTo(4);
-        assertThat(OPEN_AI.requestCount(FakeOpenAiServer.CHAT_COMPLETIONS_PATH)).isEqualTo(6);
+        assertThat(GEMINI.requestCount(FakeGeminiServer.TRANSCRIPTION)).isEqualTo(4);
+        assertThat(GEMINI.requestCount(FakeGeminiServer.TEXT)).isEqualTo(6);
         assertThat(output).doesNotContain(
                 "test-key",
                 "発言 0",

@@ -1,20 +1,87 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MicVAD } from '@ricky0123/vad-web'
 
+export interface AudioInputDevice {
+  deviceId: string
+  label: string
+}
+
 const ortModuleUrl = new URL('../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs', import.meta.url).href
 const ortWasmUrl = new URL('../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', import.meta.url).href
+
+function computeMicLevel(frame?: Float32Array): number {
+  if (!frame || frame.length === 0) return 0
+  let sumSquares = 0
+  for (let i = 0; i < frame.length; i++) {
+    const sample = frame[i] ?? 0
+    sumSquares += sample * sample
+  }
+  const rms = Math.sqrt(sumSquares / frame.length)
+  return Math.min(100, Math.round(Math.sqrt(rms) * 220))
+}
+
+async function listAudioInputs(): Promise<AudioInputDevice[]> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return []
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices()
+    return all
+      .filter((device) => device.kind === 'audioinput' && device.deviceId)
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Micro ${index + 1}`,
+      }))
+  } catch {
+    return []
+  }
+}
 
 export function useVad(onSpeechEnd: (audio: Float32Array) => void) {
   const cb = useRef(onSpeechEnd); cb.current = onSpeechEnd
   const vad = useRef<Awaited<ReturnType<typeof MicVAD.new>> | null>(null)
   const generation = useRef(0)
   const [error, setError] = useState('')
-  const start = useCallback(async () => {
+  const [devices, setDevices] = useState<AudioInputDevice[]>([])
+  const [micLevel, setMicLevel] = useState(0)
+  const [isSpeaking, setIsSpeaking] = useState(false)
+
+  const refreshDevices = useCallback(async () => {
+    setDevices(await listAudioInputs())
+  }, [])
+
+  useEffect(() => {
+    void refreshDevices()
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return
+    const handleDeviceChange = () => { void refreshDevices() }
+    navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange)
+    return () => navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
+  }, [refreshDevices])
+
+  const start = useCallback(async (deviceId?: string) => {
     setError('')
+    setMicLevel(0)
+    setIsSpeaking(false)
     const ownGeneration = ++generation.current
     try {
       const instance = await MicVAD.new({
-        onSpeechEnd: (audio) => cb.current(audio),
+        additionalAudioConstraints: deviceId ? { deviceId: { exact: deviceId } } : undefined,
+        positiveSpeechThreshold: 0.65,
+        negativeSpeechThreshold: 0.45,
+        minSpeechFrames: 5,
+        onFrameProcessed: (_probs, frame) => {
+          if (ownGeneration !== generation.current) return
+          setMicLevel(computeMicLevel(frame))
+        },
+        onSpeechStart: () => {
+          if (ownGeneration === generation.current) setIsSpeaking(true)
+        },
+        onVADMisfire: () => {
+          if (ownGeneration === generation.current) setIsSpeaking(false)
+        },
+        onSpeechEnd: (audio) => {
+          if (ownGeneration !== generation.current) return
+          setIsSpeaking(false)
+          cb.current(audio)
+        },
         modelURL: '/vad/silero_vad.onnx',
         workletURL: '/vad/vad.worklet.bundle.min.js',
         ortConfig: (runtime) => {
@@ -24,16 +91,32 @@ export function useVad(onSpeechEnd: (audio: Float32Array) => void) {
       if (ownGeneration !== generation.current) { instance.destroy(); return }
       vad.current = instance
       instance.start()
+      void refreshDevices()
     } catch (e) {
       if (ownGeneration !== generation.current) return
       const name = e instanceof Error ? e.name : ''
       setError(name === 'NotAllowedError' ? 'Đã chặn quyền dùng micro. Hãy cho phép micro trong trình duyệt.' : name === 'NotFoundError' ? 'Không tìm thấy micro trên thiết bị.' : `Không thể khởi động micro: ${e instanceof Error ? e.message : 'lỗi không xác định'}`)
       throw e
     }
+  }, [refreshDevices])
+
+  const pause = useCallback(() => {
+    vad.current?.pause()
+    setIsSpeaking(false)
+    setMicLevel(0)
   }, [])
-  const pause = useCallback(() => vad.current?.pause(), [])
+
   const resume = useCallback(() => vad.current?.start(), [])
-  const stop = useCallback(() => { generation.current++; vad.current?.destroy(); vad.current = null }, [])
+
+  const stop = useCallback(() => {
+    generation.current++
+    vad.current?.destroy()
+    vad.current = null
+    setIsSpeaking(false)
+    setMicLevel(0)
+  }, [])
+
   useEffect(() => () => { generation.current++; vad.current?.destroy() }, [])
-  return { start, pause, resume, stop, error }
+
+  return { start, pause, resume, stop, error, devices, refreshDevices, micLevel, isSpeaking }
 }

@@ -24,6 +24,7 @@ export function useAudioSession() {
   const [actionItems, setActionItems] = useState<ActionItem[]>([])
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [selectedDeviceId, setSelectedDeviceId] = useState('')
 
   const socket = useRef<SessionSocket | null>(null)
   const session = useRef('')
@@ -165,7 +166,7 @@ export function useAudioSession() {
     setError('')
     connect(true)
     try {
-      await mic.start()
+      await mic.start(selectedDeviceId || undefined)
       micReady.current = true
       if (socketReady.current && !intentional.current) {
         if (paused.current) setState('paused')
@@ -180,7 +181,28 @@ export function useAudioSession() {
       setState('error')
       setError(mic.error || 'Không thể truy cập micro.')
     }
-  }, [connect, mic])
+  }, [connect, mic, selectedDeviceId])
+
+  const selectDevice = useCallback(async (deviceId: string) => {
+    setSelectedDeviceId(deviceId)
+    if (!micReady.current && state !== 'live' && state !== 'paused') return
+    setError('')
+    stopMic()
+    micReady.current = false
+    try {
+      await mic.start(deviceId || undefined)
+      micReady.current = true
+      if (paused.current) {
+        pauseMic()
+        live.current = false
+      } else {
+        live.current = socketReady.current && !intentional.current
+      }
+    } catch {
+      live.current = false
+      setError(mic.error || 'Không thể chuyển sang thiết bị micro đã chọn.')
+    }
+  }, [mic, pauseMic, state, stopMic])
 
   const pause = useCallback(() => {
     paused.current = true
@@ -235,5 +257,26 @@ export function useAudioSession() {
     socket.current?.close()
   }, [])
 
-  return { state, sessionId, connected, lines, title, summary, actionItems, notice, error, micError: mic.error, start, pause, resume, requestSummary, end }
+  return {
+    state,
+    sessionId,
+    connected,
+    lines,
+    title,
+    summary,
+    actionItems,
+    notice,
+    error,
+    micError: mic.error,
+    devices: mic.devices ?? [],
+    selectedDeviceId,
+    selectDevice,
+    micLevel: mic.micLevel ?? 0,
+    isSpeaking: mic.isSpeaking ?? false,
+    start,
+    pause,
+    resume,
+    requestSummary,
+    end,
+  }
 }

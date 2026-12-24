@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /** Type-safe, immutable binding for all {@code app.*} settings. */
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
-        @DefaultValue OpenAi openai,
+        @DefaultValue Gemini gemini,
+        @DefaultValue Groq groq,
         @DefaultValue Translation translation,
         @DefaultValue Summary summary,
         @DefaultValue Title title,
@@ -18,20 +19,20 @@ public record AppProperties(
         @DefaultValue Logging logging
 ) {
 
-    public record OpenAi(
+    public record Gemini(
             @DefaultValue("") String apiKey,
-            @DefaultValue("https://api.openai.com/v1") String baseUrl,
-            @DefaultValue Whisper whisper,
-            @DefaultValue Gpt gpt
+            @DefaultValue("https://generativelanguage.googleapis.com/v1beta") String baseUrl,
+            @DefaultValue Stt stt,
+            @DefaultValue TranslationModel translation
     ) {
-        public record Whisper(
-                @DefaultValue("whisper-1") String model,
+        public record Stt(
+                @DefaultValue("gemini-3.8-flash") String model,
                 @DefaultValue("10") int timeoutSeconds,
                 @DefaultValue("2") int maxRetries
         ) {}
 
-        public record Gpt(
-                @DefaultValue("gpt-4o") String model,
+        public record TranslationModel(
+                @DefaultValue("gemini-3.8-flash") String model,
                 @DefaultValue("0.3") double temperature,
                 @DefaultValue("500") int maxTokens,
                 @DefaultValue("8") int timeoutSeconds,
@@ -39,10 +40,19 @@ public record AppProperties(
         ) {}
     }
 
+    public record Groq(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("") String apiKey,
+            @DefaultValue("https://api.groq.com/openai/v1") String baseUrl,
+            @DefaultValue("whisper-large-v3-turbo") String sttModel,
+            @DefaultValue("openai/gpt-oss-20b") String translationModel,
+            @DefaultValue("openai/gpt-oss-120b") String summaryModel
+    ) {}
+
     public record Translation(@DefaultValue("5") int contextWindowSize) {}
 
     public record Summary(
-            @DefaultValue("gpt-4o") String model,
+            @DefaultValue("gemini-3.8-flash") String model,
             @DefaultValue("0.5") double temperature,
             @DefaultValue("2000") int maxTokens,
             @DefaultValue("30") int timeoutSeconds,
@@ -54,7 +64,7 @@ public record AppProperties(
     ) {}
 
     public record Title(
-            @DefaultValue("gpt-4o") String model,
+            @DefaultValue("gemini-3.8-flash") String model,
             @DefaultValue("0.3") double temperature,
             @DefaultValue("40") int maxTokens,
             @DefaultValue("8") int timeoutSeconds,

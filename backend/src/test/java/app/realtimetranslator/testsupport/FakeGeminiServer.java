@@ -17,13 +17,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /**
- * In-process OpenAI substitute for provider and end-to-end tests.
- * Supports FIFO canned responses, HTTP errors, latency, and request capture.
+ * In-process Gemini substitute for provider and end-to-end tests.
+ * Requests are grouped by kind (transcription or text generation) from their body, so tests can
+ * enqueue responses per kind in FIFO order. Supports HTTP errors, latency, and request capture.
  */
-public final class FakeOpenAiServer implements AutoCloseable {
+public final class FakeGeminiServer implements AutoCloseable {
 
-    public static final String TRANSCRIPTIONS_PATH = "/v1/audio/transcriptions";
-    public static final String CHAT_COMPLETIONS_PATH = "/v1/chat/completions";
+    public static final String TRANSCRIPTION = "transcription";
+    public static final String TEXT = "text";
+    private static final String GENERATE_SUFFIX = ":generateContent";
 
     private final HttpServer server;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -32,11 +34,11 @@ public final class FakeOpenAiServer implements AutoCloseable {
     private final Map<String, AtomicInteger> requestCounts = new ConcurrentHashMap<>();
     private final Map<String, Function<CapturedRequest, Response>> fallbacks = new ConcurrentHashMap<>();
 
-    public FakeOpenAiServer() {
+    public FakeGeminiServer() {
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         } catch (IOException exception) {
-            throw new IllegalStateException("Cannot create fake OpenAI server", exception);
+            throw new IllegalStateException("Cannot create fake Gemini server", exception);
         }
         server.createContext("/", this::handle);
         server.setExecutor(executor);
@@ -44,31 +46,24 @@ public final class FakeOpenAiServer implements AutoCloseable {
     }
 
     public String baseUrl() {
-        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1beta";
     }
 
     public void enqueueTranscription(String text, String language) {
-        enqueue(TRANSCRIPTIONS_PATH, 200,
-                "{\"text\":\"" + jsonEscape(text) + "\",\"language\":\""
-                        + jsonEscape(language) + "\"}");
+        enqueue(TRANSCRIPTION, 200, generateResponse(
+                "{\"text\":\"" + jsonEscape(text) + "\",\"language\":\"" + jsonEscape(language) + "\"}"));
     }
 
-    public void enqueueChatCompletion(String content) {
-        enqueue(CHAT_COMPLETIONS_PATH, 200,
-                "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\""
-                        + jsonEscape(content) + "\"}}]}");
+    public void enqueueText(String content) {
+        enqueue(TEXT, 200, generateResponse(content));
     }
 
-    public void enqueueError(String path, int status, String body) {
-        enqueue(path, status, body);
+    public void enqueue(String kind, int status, String body) {
+        enqueue(kind, status, body, Duration.ZERO);
     }
 
-    public void enqueue(String path, int status, String body) {
-        enqueue(path, status, body, Duration.ZERO);
-    }
-
-    public void enqueue(String path, int status, String body, Duration latency) {
-        responses.computeIfAbsent(path, ignored -> new ConcurrentLinkedQueue<>())
+    public void enqueue(String kind, int status, String body, Duration latency) {
+        responses.computeIfAbsent(kind, ignored -> new ConcurrentLinkedQueue<>())
                 .add(new Response(status, body, latency));
     }
 
@@ -76,13 +71,13 @@ public final class FakeOpenAiServer implements AutoCloseable {
     public void useDeterministicDefaults() {
         AtomicInteger transcriptSequence = new AtomicInteger();
         AtomicInteger translationSequence = new AtomicInteger();
-        fallbacks.put(TRANSCRIPTIONS_PATH, ignored -> new Response(200,
+        fallbacks.put(TRANSCRIPTION, ignored -> new Response(200, generateResponse(
                 "{\"text\":\"発言 " + transcriptSequence.getAndIncrement()
-                        + "\",\"language\":\"japanese\"}", Duration.ZERO));
-        fallbacks.put(CHAT_COMPLETIONS_PATH, request -> {
+                        + "\",\"language\":\"japanese\"}"), Duration.ZERO));
+        fallbacks.put(TEXT, request -> {
             String body = request.bodyAsUtf8();
             String content;
-            if (body.contains("response_format")) {
+            if (body.contains("responseMimeType")) {
                 content = "{\"content\":\"## Tóm tắt kiểm thử\",\"actionItems\":["
                         + "{\"who\":\"Lan\",\"what\":\"Review\",\"deadline\":null}]}";
             } else if (body.contains("Create one concise meeting title")) {
@@ -90,18 +85,16 @@ public final class FakeOpenAiServer implements AutoCloseable {
             } else {
                 content = "Bản dịch " + translationSequence.getAndIncrement();
             }
-            return new Response(200,
-                    "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\""
-                            + jsonEscape(content) + "\"}}]}", Duration.ZERO);
+            return new Response(200, generateResponse(content), Duration.ZERO);
         });
     }
 
-    public int requestCount(String path) {
-        return requestCounts.getOrDefault(path, new AtomicInteger()).get();
+    public int requestCount(String kind) {
+        return requestCounts.getOrDefault(kind, new AtomicInteger()).get();
     }
 
-    public List<CapturedRequest> requests(String path) {
-        return List.copyOf(requests.getOrDefault(path, new ConcurrentLinkedQueue<>()));
+    public List<CapturedRequest> requests(String kind) {
+        return List.copyOf(requests.getOrDefault(kind, new ConcurrentLinkedQueue<>()));
     }
 
     @Override
@@ -121,12 +114,14 @@ public final class FakeOpenAiServer implements AutoCloseable {
                                 Map.Entry::getKey,
                                 entry -> List.copyOf(entry.getValue()))),
                 requestBody);
-        requests.computeIfAbsent(path, ignored -> new ConcurrentLinkedQueue<>()).add(captured);
-        requestCounts.computeIfAbsent(path, ignored -> new AtomicInteger()).incrementAndGet();
 
-        Response response = responses.computeIfAbsent(path, ignored -> new ConcurrentLinkedQueue<>()).poll();
+        String kind = path.endsWith(GENERATE_SUFFIX) ? classify(captured.bodyAsUtf8()) : "unknown";
+        requests.computeIfAbsent(kind, ignored -> new ConcurrentLinkedQueue<>()).add(captured);
+        requestCounts.computeIfAbsent(kind, ignored -> new AtomicInteger()).incrementAndGet();
+
+        Response response = responses.computeIfAbsent(kind, ignored -> new ConcurrentLinkedQueue<>()).poll();
         if (response == null) {
-            Function<CapturedRequest, Response> fallback = fallbacks.get(path);
+            Function<CapturedRequest, Response> fallback = fallbacks.get(kind);
             response = fallback == null
                     ? new Response(404, "{\"error\":{\"message\":\"No canned response\"}}", Duration.ZERO)
                     : fallback.apply(captured);
@@ -146,6 +141,16 @@ public final class FakeOpenAiServer implements AutoCloseable {
         exchange.sendResponseHeaders(response.status(), responseBody.length);
         exchange.getResponseBody().write(responseBody);
         exchange.close();
+    }
+
+    private static String classify(String body) {
+        return body.contains("\"inlineData\"") ? TRANSCRIPTION : TEXT;
+    }
+
+    private static String generateResponse(String text) {
+        return "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\""
+                + jsonEscape(text) + "\"}]},\"finishReason\":\"STOP\"}],"
+                + "\"usageMetadata\":{\"totalTokenCount\":1}}";
     }
 
     private static String jsonEscape(String value) {

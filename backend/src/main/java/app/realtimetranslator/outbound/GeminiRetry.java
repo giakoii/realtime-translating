@@ -8,10 +8,10 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-/** Retry policy shared by OpenAI clients. */
+/** Retry policy shared by Gemini clients. */
 @Slf4j
-public final class OpenAiRetry {
-    private OpenAiRetry() {}
+public final class GeminiRetry {
+    private GeminiRetry() {}
 
     public static <T> T execute(int maxRetries, Supplier<T> operation) {
         RestClientException lastFailure = null;
@@ -24,8 +24,11 @@ public final class OpenAiRetry {
                     throw failure;
                 }
                 long backoffMillis = 250L << Math.min(attempt, 10);
-                log.warn("[OPENAI] Provider call failed; retrying attempt {}/{} after {} ms",
-                        attempt + 1, maxRetries, backoffMillis);
+                String detail = failure instanceof RestClientResponseException responseFailure
+                        ? "status=" + responseFailure.getStatusCode().value()
+                        : "cause=" + failure.getClass().getSimpleName();
+                log.warn("[GEMINI] Provider call failed ({}); retrying attempt {}/{} after {} ms",
+                        detail, attempt + 1, maxRetries, backoffMillis);
                 sleep(backoffMillis, failure);
             }
         }

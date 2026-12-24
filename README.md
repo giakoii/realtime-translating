@@ -10,7 +10,7 @@ Yêu cầu: JDK 25, Node.js/npm và PostgreSQL 16 (hoặc Docker Desktop).
 docker compose up -d
 
 $env:JAVA_HOME = 'C:\Users\KhoiPG\.jdks\openjdk-25'
-$env:OPENAI_API_KEY = 'your-key'
+$env:GEMINI_API_KEY = 'your-key'
 cd backend
 .\mvnw.cmd spring-boot:run
 ```
@@ -27,9 +27,22 @@ Mở `http://localhost:5173`, cho phép microphone, rồi bắt đầu phiên. N
 
 Nếu dùng PostgreSQL có sẵn, cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. Các giá trị mặc định là `jdbc:postgresql://localhost:5432/realtime_translator`, `postgres`, `postgres`. Flyway tự tạo schema khi khởi động. Trên Linux/macOS dùng `./mvnw` thay cho `mvnw.cmd` và đặt `JAVA_HOME` theo máy.
 
+## Sử dụng Groq từ terminal
+
+Có thể chọn Groq cho nhận dạng, dịch, tóm tắt và tiêu đề bằng biến môi trường trước khi khởi động backend:
+
+```sh
+export GROQ_ENABLED=true
+export GROQ_API_KEY="your-key"
+cd backend
+./mvnw spring-boot:run
+```
+
+Các model mặc định là `whisper-large-v3-turbo`, `openai/gpt-oss-20b` và `openai/gpt-oss-120b`. Có thể chọn model khác bằng `GROQ_STT_MODEL`, `GROQ_TRANSLATION_MODEL` và `GROQ_SUMMARY_MODEL`. Groq áp dụng hạn mức theo tài khoản, xem mức hiện tại tại https://console.groq.com/settings/limits. Cấu hình này được đọc khi backend khởi động.
+
 ## Cấu hình
 
-Các khóa `app.*` nằm trong `backend/src/main/resources/application.yaml`: Whisper, GPT translation, summary/title, silence, buffer, session queue, audio và WebSocket. `OPENAI_API_KEY` chỉ lấy từ môi trường; `OPENAI_BASE_URL` cho phép trỏ đến provider giả trong test. Frontend có cấu hình kết nối trong `frontend/.env.example`.
+Các khóa `app.*` nằm trong `backend/src/main/resources/application.yaml`: STT, translation, summary/title, silence, buffer, session queue, audio và WebSocket. `GEMINI_API_KEY` chỉ lấy từ môi trường; `GEMINI_BASE_URL` cho phép trỏ đến provider giả trong test. Frontend có cấu hình kết nối trong `frontend/.env.example`.
 
 PCM đầu vào là mono 16 kHz, signed 16 bit little endian, base64 trong JSON. Session ID dài 8–64 ký tự chữ/số/`_`/`-`; sequence tăng dần trên mỗi kết nối. Chunk được xử lý tuần tự theo session. Nếu dịch thất bại, bản gốc vẫn được giữ. Tóm tắt cần ít nhất 3 câu và được kích hoạt thủ công hoặc sau 30 giây không nhận audio mới.
 
@@ -45,7 +58,7 @@ npm test
 npm run build
 ```
 
-Test mặc định sử dụng OpenAI giả, không gọi API trả phí. Các bài integration PostgreSQL dùng Docker hoặc một database thử nghiệm riêng qua `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`. Chỉ trỏ các biến này đến database dành riêng cho test vì các bài kiểm tra tạo và xóa dữ liệu. Nếu cả Docker và URL thử nghiệm đều không có, các bài DB được đánh dấu skip rõ ràng.
+Test mặc định sử dụng Gemini giả, không gọi API trả phí. Các bài integration PostgreSQL dùng Docker hoặc một database thử nghiệm riêng qua `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`. Chỉ trỏ các biến này đến database dành riêng cho test vì các bài kiểm tra tạo và xóa dữ liệu. Nếu cả Docker và URL thử nghiệm đều không có, các bài DB được đánh dấu skip rõ ràng.
 
 ```powershell
 $env:TEST_DATABASE_URL = 'jdbc:postgresql://127.0.0.1:5432/realtime_translator_test'
@@ -55,9 +68,9 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Các bài WebSocket integration chạy backend thật với OpenAI giả và kiểm tra các dòng DB sau khi đóng session. Xem `frontend/README.md` cho kiểm thử trình duyệt và cấu hình E2E.
+Các bài WebSocket integration chạy backend thật với Gemini giả và kiểm tra các dòng DB sau khi đóng session. Xem `frontend/README.md` cho kiểm thử trình duyệt và cấu hình E2E.
 
-Để chạy E2E trình duyệt với backend thật nhưng không gọi OpenAI, khởi động test harness trong terminal riêng. Harness chạy WebSocket ở port 8081 và endpoint kiểm tra persistence chỉ bind loopback ở port 8082:
+Để chạy E2E trình duyệt với backend thật nhưng không gọi Gemini, khởi động test harness trong terminal riêng. Harness chạy WebSocket ở port 8081 và endpoint kiểm tra persistence chỉ bind loopback ở port 8082:
 
 ```powershell
 $env:JAVA_HOME = 'C:\Users\KhoiPG\.jdks\openjdk-25'
@@ -84,6 +97,12 @@ npm run e2e:full
 ```
 
 Kết quả đạt phải có một meeting, đúng bốn message theo thứ tự, `endedAt` và title; script luôn thử khởi động lại PostgreSQL trong `finally` nếu phép thử gặp lỗi.
+
+## Lịch sử cuộc họp
+
+Màn hình lịch sử hiển thị các cuộc họp đã kết thúc cùng transcript và tóm tắt đã lưu. Bạn có thể sao chép, tải TXT hoặc Markdown và dùng hộp thoại in để lưu PDF. Khi chạy Vite ở chế độ phát triển, các yêu cầu `/api` được chuyển đến backend local cổng 8080.
+
+Job dọn transcript sau 90 ngày được tắt mặc định. Sau khi kiểm tra trên bản sao của dữ liệu, đặt `APP_RETENTION_ENABLED=true` để chạy mỗi ngày lúc 03:00 theo múi giờ máy chủ. Job giữ metadata và tóm tắt, đồng thời đánh dấu các cuộc họp có transcript đã được xóa.
 
 ## Phạm vi hiện tại
 

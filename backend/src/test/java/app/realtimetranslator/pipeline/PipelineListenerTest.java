@@ -7,7 +7,11 @@ import app.realtimetranslator.outbound.ServerMessages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.socket.WebSocketSession;
+
+import java.nio.charset.StandardCharsets;
 
 import java.time.Instant;
 import java.util.concurrent.RejectedExecutionException;
@@ -80,6 +84,22 @@ class PipelineListenerTest {
         verify(registry).send(eq("session_01"), argThat(message ->
                 message instanceof ServerMessages.Error error
                         && error.code().equals("STT_FAILED") && error.retryable()));
+    }
+
+    @Test
+    void speechRateLimitReportsQuotaMessage() {
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        var tooMany = HttpClientErrorException.TooManyRequests.create(
+                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests",
+                HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
+        doThrow(new SpeechRecognitionException(tooMany)).when(pipeline).execute(any());
+        listener.onAudioChunkReceived(event());
+        verify(executor).submit(eq("session_01"), task.capture());
+        task.getValue().run();
+        verify(registry).send(eq("session_01"), argThat(message ->
+                message instanceof ServerMessages.Error error
+                        && error.code().equals("STT_FAILED")
+                        && error.message().contains("429")));
     }
 
     private AudioChunkReceived event() {

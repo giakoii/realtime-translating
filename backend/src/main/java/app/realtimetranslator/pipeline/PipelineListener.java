@@ -10,6 +10,7 @@ import org.slf4j.MDC;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientResponseException;
 
 /** Accept work synchronously, then process on the session's FIFO worker. */
 @Slf4j
@@ -47,8 +48,14 @@ public class PipelineListener {
                 }
             }
         } catch (SpeechRecognitionException failure) {
+            boolean rateLimited = isRateLimited(failure);
+            log.warn("[TRL001] STT failed: sequence={}, rateLimited={}, cause={}", event.getSequenceNumber(),
+                    rateLimited, failure.getCause() == null ? failure.getClass().getSimpleName() : failure.getCause().getClass().getSimpleName());
             registry.send(event.getSessionId(), ServerMessages.error("STT_FAILED",
-                    "Speech transcription failed. Please try speaking again.", true, event.getSequenceNumber()));
+                    rateLimited
+                            ? (properties.groq() != null && properties.groq().enabled() ? "Groq" : "Gemini") + " API quota/rate limit exceeded (HTTP 429). Check your API key quota or wait before retrying."
+                            : "Speech transcription failed. Please try speaking again.",
+                    true, event.getSequenceNumber()));
         } catch (Exception failure) {
             log.warn("[TRL001] Pipeline failed: sequence={}, cause={}", event.getSequenceNumber(),
                     failure.getClass().getSimpleName());
@@ -58,5 +65,14 @@ public class PipelineListener {
             if (previousSession == null) MDC.remove("sessionId");
             else MDC.put("sessionId", previousSession);
         }
+    }
+
+    private static boolean isRateLimited(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof RestClientResponseException response && response.getStatusCode().value() == 429) {
+                return true;
+            }
+        }
+        return false;
     }
 }

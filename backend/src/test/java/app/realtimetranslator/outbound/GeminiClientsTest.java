@@ -20,9 +20,12 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class OpenAiClientsTest {
+class GeminiClientsTest {
+    private static final String GENERATE_PATH = "/v1beta/models/gemini-3.8-flash:generateContent";
     private HttpServer server;
 
     @AfterEach
@@ -33,80 +36,106 @@ class OpenAiClientsTest {
     }
 
     @Test
-    void gptTranslationReturnsAssistantContent() throws Exception {
-        AtomicInteger calls = start(exchange -> respond(exchange, 200,
-                "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"xin chao\"}}]}"));
+    void translationReturnsFirstCandidateTextAndSendsApiKeyHeader() throws Exception {
+        AtomicInteger calls = start(exchange -> respond(exchange, 200, candidate("xin chao")));
 
         String result = new GptClient(properties(Map.of())).translate("hello", "ja", "vi", List.of("context"));
 
         assertEquals("xin chao", result);
         assertEquals(1, calls.get());
-        assertEquals("/v1/chat/completions", lastPath.get());
+        assertEquals(GENERATE_PATH, lastPath.get());
+        assertEquals("test-key", lastApiKey.get());
     }
 
     @Test
-    void chatRequestUsesOpenAiSnakeCaseFields() throws Exception {
-        var request = new ChatRequest("gpt-4o", List.of(
-                new ChatRequest.Message("user", "hello")), .3, 42,
-                new ChatRequest.ResponseFormat("json_object"));
+    void generateContentRequestUsesGeminiCamelCaseFields() throws Exception {
+        var request = new GeminiContent.Request(
+                GeminiContent.systemText("system"),
+                List.of(GeminiContent.userText("hello")),
+                new GeminiContent.GenerationConfig(.3, 42, "application/json"));
 
         String json = JsonMapper.builder().build().writeValueAsString(request);
 
-        org.junit.jupiter.api.Assertions.assertTrue(json.contains("\"max_tokens\":42"));
-        org.junit.jupiter.api.Assertions.assertTrue(json.contains("\"response_format\""));
-        org.junit.jupiter.api.Assertions.assertFalse(json.contains("maxTokens"));
-        org.junit.jupiter.api.Assertions.assertFalse(json.contains("responseFormat"));
+        assertTrue(json.contains("\"systemInstruction\""));
+        assertTrue(json.contains("\"maxOutputTokens\":42"));
+        assertTrue(json.contains("\"responseMimeType\":\"application/json\""));
+        assertFalse(json.contains("max_tokens"));
+        assertFalse(json.contains("response_format"));
+        assertFalse(json.contains("\"role\":null"));
     }
 
     @Test
     void retryPolicyRetries429ButNot400() throws Exception {
         AtomicInteger calls = start(exchange -> {
-            if (exchange.getRequestURI().getPath().endsWith("/chat/completions") && callsPending(exchange) == 1) {
+            if (callsPending() == 1) {
                 respond(exchange, 429, "rate limited");
             } else {
-                respond(exchange, 200,
-                        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}" );
+                respond(exchange, 200, candidate("ok"));
             }
         });
-        String result = new GptClient(properties(Map.of("app.openai.gpt.max-retries", "1")))
+        String result = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "1")))
                 .translate("hello", "ja", "vi", List.of());
         assertEquals("ok", result);
         assertEquals(2, calls.get());
 
         server.stop(0);
         calls = start(exchange -> respond(exchange, 400, "bad request"));
-        GptClient client = new GptClient(properties(Map.of("app.openai.gpt.max-retries", "2")));
+        GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "2")));
         assertThrows(RestClientException.class,
                 () -> client.translate("hello", "ja", "vi", List.of()));
         assertEquals(1, calls.get());
     }
 
     @Test
-    void whisperRetriesServerErrorAndUsesConfiguredEndpoint() throws Exception {
+    void transcriptionRetriesServerErrorAndParsesJsonTextPayload() throws Exception {
         AtomicInteger calls = start(exchange -> {
-            if (callsPending(exchange) == 1) {
+            if (callsPending() == 1) {
                 respond(exchange, 500, "temporary");
             } else {
-                respond(exchange, 200, "{\"text\":\"hello\",\"language\":\"japanese\"}");
+                respond(exchange, 200, candidate("{\"text\":\"hello\",\"language\":\"ja\"}"));
             }
         });
 
         WhisperResponse result = new WhisperClient(properties(Map.of(
-                "app.openai.whisper.max-retries", "1"))).transcribe(new byte[] {0, 0}, 16000);
+                "app.gemini.stt.max-retries", "1"))).transcribe(new byte[] {0, 0}, 16000);
 
         assertEquals("hello", result.text());
+        assertEquals("ja", result.language());
         assertEquals(2, calls.get());
-        assertEquals("/v1/audio/transcriptions", lastPath.get());
+        assertEquals(GENERATE_PATH, lastPath.get());
+    }
+
+    @Test
+    void transcriptionSendsWavAsInlineData() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        start(exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, candidate("{\"text\":\"\",\"language\":\"\"}"));
+        });
+
+        new WhisperClient(properties(Map.of())).transcribe(new byte[] {0, 0}, 16000);
+
+        assertTrue(body.get().contains("\"inlineData\""));
+        assertTrue(body.get().contains("\"mimeType\":\"audio/wav\""));
     }
 
     @Test
     void malformedResponseFailsWithoutRetry() throws Exception {
         AtomicInteger calls = start(exchange -> respond(exchange, 200, "not-json"));
-        GptClient client = new GptClient(properties(Map.of("app.openai.gpt.max-retries", "2")));
+        GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "2")));
 
         assertThrows(RestClientException.class,
                 () -> client.translate("hello", "ja", "vi", List.of()));
         assertEquals(1, calls.get());
+    }
+
+    @Test
+    void malformedTranscriptionPayloadFails() throws Exception {
+        start(exchange -> respond(exchange, 200, candidate("not a json object")));
+        WhisperClient client = new WhisperClient(properties(Map.of()));
+
+        assertThrows(RestClientException.class,
+                () -> client.transcribe(new byte[] {0, 0}, 16000));
     }
 
     @Test
@@ -117,31 +146,38 @@ class OpenAiClientsTest {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             }
-            respond(exchange, 200,
-                    "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"late\"}}]}");
+            respond(exchange, 200, candidate("late"));
         });
         GptClient client = new GptClient(properties(Map.of(
-                "app.openai.gpt.timeout-seconds", "1",
-                "app.openai.gpt.max-retries", "0")));
+                "app.gemini.translation.timeout-seconds", "1",
+                "app.gemini.translation.max-retries", "0")));
 
         assertThrows(RestClientException.class,
                 () -> client.translate("hello", "ja", "vi", List.of()));
         assertEquals(1, calls.get());
     }
 
+    private static String candidate(String text) {
+        return "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\""
+                + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}]},\"finishReason\":\"STOP\"}],"
+                + "\"usageMetadata\":{\"totalTokenCount\":3}}";
+    }
+
     private AtomicInteger currentCalls;
     private final AtomicReference<String> lastPath = new AtomicReference<>();
+    private final AtomicReference<String> lastApiKey = new AtomicReference<>();
 
-    private int callsPending(HttpExchange ignored) {
+    private int callsPending() {
         return currentCalls.get();
     }
 
     private AtomicInteger start(ExchangeHandler handler) throws IOException {
         currentCalls = new AtomicInteger();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/", exchange -> {
+        server.createContext("/v1beta/", exchange -> {
             currentCalls.incrementAndGet();
             lastPath.set(exchange.getRequestURI().getPath());
+            lastApiKey.set(exchange.getRequestHeaders().getFirst("x-goog-api-key"));
             handler.handle(exchange);
         });
         server.start();
@@ -150,8 +186,8 @@ class OpenAiClientsTest {
 
     private AppProperties properties(Map<String, String> overrides) {
         var values = new java.util.HashMap<String, String>();
-        values.put("app.openai.api-key", "test-key");
-        values.put("app.openai.base-url", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+        values.put("app.gemini.api-key", "test-key");
+        values.put("app.gemini.base-url", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1beta");
         values.putAll(overrides);
         return new Binder(new MapConfigurationPropertySource(values))
                 .bind("app", Bindable.of(AppProperties.class)).get();

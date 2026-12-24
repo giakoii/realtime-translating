@@ -51,6 +51,9 @@ public class MeetingEntity {
     @Column(name = "total_messages")
     private int totalMessages;
 
+    @Column(name = "transcript_expired", nullable = false)
+    private boolean transcriptExpired;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

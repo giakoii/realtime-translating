@@ -1,5 +1,6 @@
 package app.realtimetranslator;
 
+import app.realtimetranslator.history.TranscriptRetention;
 import app.realtimetranslator.session.entity.MeetingEntity;
 import app.realtimetranslator.session.entity.MessageEntity;
 import app.realtimetranslator.session.entity.SummaryEntity;
@@ -12,10 +13,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -23,6 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private MeetingRepository meetingRepository;
@@ -125,6 +134,48 @@ class PersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(second).isZero();
         assertThat(meetingRepository.findById(meeting.getId()).orElseThrow().getTitle())
                 .isEqualTo("First title");
+    }
+
+    @Test
+    void historyEndpointsReturnClosedMeetingsAndOrderedTranscript() {
+        var meeting = saveMeeting("history-session");
+        meeting.setEndedAt(Instant.parse("2026-09-17T15:30:22Z"));
+        meeting.setTotalMessages(2);
+        meetingRepository.saveAndFlush(meeting);
+        saveMeeting("still-open-session");
+        messageRepository.saveAllAndFlush(List.of(message(meeting, 2, Instant.now()), message(meeting, 1, Instant.now())));
+        var client = RestClient.create("http://127.0.0.1:" + port);
+        var page = objectMapper.readTree(client.get().uri("/api/sessions?size=1").retrieve().body(String.class));
+        assertThat(page.path("items").size()).isEqualTo(1);
+        assertThat(page.path("items").get(0).path("sessionId").asString()).isEqualTo("history-session");
+        var transcript = objectMapper.readTree(client.get().uri("/api/sessions/history-session/transcript").retrieve().body(String.class));
+        assertThat(transcript.get(0).path("sequenceNumber").asLong()).isEqualTo(1);
+        assertThat(transcript.get(1).path("sequenceNumber").asLong()).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.get().uri("/api/sessions/missing").retrieve().body(String.class))
+                .isInstanceOf(HttpClientErrorException.NotFound.class);
+    }
+
+    @Test
+    void retentionDeletesOldClosedTranscriptAndKeepsMeetingAndSummary() {
+        var meeting = saveMeeting("retention-session");
+        meeting.setEndedAt(Instant.parse("2026-01-02T00:00:00Z"));
+        meetingRepository.saveAndFlush(meeting);
+        messageRepository.saveAllAndFlush(List.of(
+                message(meeting, 1, Instant.parse("2026-01-01T00:00:00Z")),
+                message(meeting, 2, Instant.parse("2026-12-01T00:00:00Z"))));
+        var summary = new SummaryEntity();
+        summary.setMeetingId(meeting.getId());
+        summary.setTriggerType("manual");
+        summary.setContent("kept");
+        summary.setActionItems("[]");
+        summary.setMessagesCount(2);
+        summaryRepository.saveAndFlush(summary);
+        new TranscriptRetention(jdbcTemplate, Clock.fixed(Instant.parse("2026-12-13T00:00:00Z"), ZoneOffset.UTC)).cleanup();
+        entityManager.clear();
+        assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("retention-session"))
+                .extracting(MessageEntity::getSequenceNumber).containsExactly(2L);
+        assertThat(meetingRepository.findById(meeting.getId()).orElseThrow().isTranscriptExpired()).isTrue();
+        assertThat(summaryRepository.findByMeetingIdOrderByGeneratedAtDesc(meeting.getId())).hasSize(1);
     }
 
     private MeetingEntity saveMeeting(String sessionId) {
