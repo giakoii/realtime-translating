@@ -77,7 +77,10 @@ public final class FakeGeminiServer implements AutoCloseable {
         fallbacks.put(TEXT, request -> {
             String body = request.bodyAsUtf8();
             String content;
-            if (body.contains("responseMimeType")) {
+            if (body.contains("replies")) {
+                content = "{\"replies\":[{\"japanese\":\"確認いたします。\",\"reading\":\"Kakunin itashimasu.\","
+                        + "\"note\":\"Với khách hàng\"}]}";
+            } else if (body.contains("responseMimeType")) {
                 content = "{\"content\":\"## Tóm tắt kiểm thử\",\"actionItems\":["
                         + "{\"who\":\"Lan\",\"what\":\"Review\",\"deadline\":null}]}";
             } else if (body.contains("Create one concise meeting title")) {

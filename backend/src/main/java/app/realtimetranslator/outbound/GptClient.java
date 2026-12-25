@@ -45,6 +45,11 @@ public class GptClient {
         return summary.generate(systemPrompt, transcript, true);
     }
 
+    /** Answers the user directly, with the model and limits used for summaries. */
+    public String answer(String systemPrompt, String input) {
+        return summary.generate(systemPrompt, input, true);
+    }
+
     public String generateTitle(String summaryContent) {
         return title.generate("Create one concise meeting title. "
                 + "Return only the title, without quotes or Markdown.", summaryContent, false);
