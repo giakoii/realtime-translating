@@ -80,6 +80,8 @@ public final class FakeGeminiServer implements AutoCloseable {
             if (body.contains("replies")) {
                 content = "{\"replies\":[{\"japanese\":\"確認いたします。\",\"reading\":\"Kakunin itashimasu.\","
                         + "\"note\":\"Với khách hàng\"}]}";
+            } else if (body.contains("sources")) {
+                content = "{\"answer\":\"Câu trả lời kiểm thử\",\"sources\":[0]}";
             } else if (body.contains("responseMimeType")) {
                 content = "{\"content\":\"## Tóm tắt kiểm thử\",\"actionItems\":["
                         + "{\"who\":\"Lan\",\"what\":\"Review\",\"deadline\":null}]}";
