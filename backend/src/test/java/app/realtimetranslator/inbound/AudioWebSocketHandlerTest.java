@@ -6,6 +6,7 @@ import app.realtimetranslator.events.SessionClosed;
 import app.realtimetranslator.events.SilenceDetected;
 import app.realtimetranslator.outbound.ClientSessionRegistry;
 import app.realtimetranslator.outbound.ServerMessages;
+import app.realtimetranslator.session.ImportantMarks;
 import app.realtimetranslator.session.SessionLifecycleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class AudioWebSocketHandlerTest {
     @Mock WebSocketSession socket;
     @Mock SessionLifecycleService lifecycle;
     @Mock ClientSessionRegistry registry;
+    @Mock ImportantMarks marks;
 
     private final Map<String, Object> attributes = new HashMap<>();
     private AudioWebSocketHandler handler;
@@ -57,7 +59,7 @@ class AudioWebSocketHandlerTest {
         lenient().when(properties.audio()).thenReturn(new AppProperties.Audio(16000, 200, 30));
         when(properties.websocket()).thenReturn(new AppProperties.Websocket("*", 2_097_152, 5_000, 524_288));
         handler = new AudioWebSocketHandler(JsonMapper.builder().build(), publisher, properties,
-                lifecycle, registry, Clock.fixed(NOW, ZoneOffset.UTC));
+                lifecycle, registry, Clock.fixed(NOW, ZoneOffset.UTC), marks);
     }
 
     @Test
@@ -230,6 +232,21 @@ class AudioWebSocketHandlerTest {
 
     private byte[] pcm(int durationMs) {
         return new byte[16000 * 2 * durationMs / 1000];
+    }
+
+    @Test
+    void marksASentenceOfTheRunningSessionOnly() {
+        String mark = "{\"type\":\"MARK_IMPORTANT\",\"sessionId\":\"" + SESSION + "\",\"sequenceNumber\":3%s}";
+        handler.handleTextMessage(socket, new TextMessage(mark.formatted(",\"important\":true")));
+        verifyNoInteractions(marks);
+
+        attributes.put("sessionId", SESSION);
+        handler.handleTextMessage(socket, new TextMessage(mark.formatted(",\"important\":true")));
+        verify(marks).set(SESSION, 3, true);
+        handler.handleTextMessage(socket, new TextMessage(mark.formatted("")));
+        verifyNoMoreInteractions(marks);
+        verify(registry).send(eq(socket), argThat(message ->
+                message instanceof ServerMessages.Error error && error.code().equals("INVALID_MESSAGE")));
     }
 
     @Test

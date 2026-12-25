@@ -54,6 +54,10 @@ public class MessageEntity {
     @Column(name = "speaker", length = 8)
     private String speaker;
 
+    // Marked by the user during the meeting.
+    @Column(name = "important", nullable = false)
+    private boolean important;
+
     // Client-side timestamp of when the speech was detected, not DB insert time.
     @Column(name = "spoken_at", nullable = false)
     private Instant spokenAt;

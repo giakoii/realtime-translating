@@ -53,6 +53,18 @@ class SummaryPipelineTest {
     }
 
     @Test
+    void keepsAMarkedSentenceFromTheTrimmedMiddle() {
+        List<ScriptEntry> entries = new java.util.ArrayList<>(LongStream.range(0, 1001)
+                .mapToObj(SummaryPromptBuilderTest::entry).toList());
+        ScriptEntry middle = entries.get(400);
+        entries.set(400, new ScriptEntry(middle.id(), middle.sessionId(), middle.originalText(), middle.translatedText(),
+                middle.sourceLang(), middle.targetLang(), middle.timestamp(), 400, null, true));
+
+        assertEquals(251, pipeline.selectEntries(entries).size());
+        assertEquals(400, pipeline.selectEntries(entries).get(50).sequenceNumber());
+    }
+
+    @Test
     void fallsBackToRawContentWhenJsonIsMalformed() {
         when(gptClient.summarize(anyString(), anyString())).thenReturn("raw markdown");
 

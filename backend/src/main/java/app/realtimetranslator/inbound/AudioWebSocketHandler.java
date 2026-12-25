@@ -7,6 +7,7 @@ import app.realtimetranslator.events.SilenceDetected;
 import app.realtimetranslator.outbound.ClientSessionRegistry;
 import app.realtimetranslator.outbound.ServerMessages;
 import app.realtimetranslator.session.SessionLifecycleService;
+import app.realtimetranslator.session.ImportantMarks;
 import app.realtimetranslator.session.SessionBusyException;
 import app.realtimetranslator.session.SessionEndedException;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,8 @@ import java.util.regex.Pattern;
 @Slf4j
 public class AudioWebSocketHandler extends TextWebSocketHandler {
     private static final Pattern SESSION_ID = Pattern.compile("^[A-Za-z0-9_-]{8,64}$");
-    private static final Set<String> TYPES = Set.of("AUDIO_CHUNK", "MANUAL_SUMMARY", "CLOSE_SESSION");
+    private static final Set<String> TYPES = Set.of("AUDIO_CHUNK", "MANUAL_SUMMARY", "MARK_IMPORTANT",
+            "CLOSE_SESSION");
     private static final String BOUND_ID = "sessionId";
     private static final String LAST_SEQUENCE = "lastSequenceNumber";
     private static final Set<String> SPEAKERS = Set.of("me", "others");
@@ -41,6 +43,7 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
     private final SessionLifecycleService lifecycle;
     private final ClientSessionRegistry registry;
     private final Clock clock;
+    private final ImportantMarks marks;
 
     @Override
     protected void handleTextMessage(WebSocketSession socket, TextMessage message) {
@@ -79,7 +82,7 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
                 if ("CLOSE_SESSION".equals(dto.type())) {
                     socket.getAttributes().put(CLOSING, true);
                     registry.send(socket, ServerMessages.sessionClosed(dto.sessionId(), 0, true));
-                } else {
+                } else if ("MANUAL_SUMMARY".equals(dto.type())) {
                     registry.send(socket, ServerMessages.summarySkipped("NOT_ENOUGH_CONTENT"));
                 }
                 return;
@@ -88,6 +91,12 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
                 fatal(socket, "SESSION_ENDED", "This session has ended.");
             } else if ("MANUAL_SUMMARY".equals(dto.type())) {
                 eventPublisher.publishEvent(new SilenceDetected(this, bound, "manual", 0));
+            } else if ("MARK_IMPORTANT".equals(dto.type())) {
+                if (dto.sequenceNumber() == null || dto.important() == null) {
+                    error(socket, "INVALID_MESSAGE", "A mark needs a sequence number and a value.", false, dto.sequenceNumber());
+                } else {
+                    marks.set(bound, dto.sequenceNumber(), dto.important());
+                }
             } else {
                 requestClose(socket);
             }

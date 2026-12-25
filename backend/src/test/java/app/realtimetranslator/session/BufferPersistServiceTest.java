@@ -102,6 +102,35 @@ class BufferPersistServiceTest {
     }
 
     @Test
+    void setImportant_updatesTheDatabaseOnlyForSavedSentences() {
+        ScriptBuffer buffer = sessionRepository.getOrCreate(SESSION_ID);
+        buffer.add(entry(1));
+        buffer.add(entry(2));
+        buffer.markFlushed(1);
+
+        assertTrue(service.setImportant(SESSION_ID, 1, true));
+        assertTrue(service.setImportant(SESSION_ID, 2, true));
+        verify(messageRepository).updateImportant(SESSION_ID, 1, true);
+        verifyNoMoreInteractions(messageRepository);
+        assertTrue(buffer.getAll().stream().allMatch(ScriptEntry::important));
+
+        assertFalse(service.setImportant(SESSION_ID, 9, true));
+        assertFalse(service.setImportant("no-such-session", 1, true));
+    }
+
+    @Test
+    void setImportant_keepsTheOldValueWhenTheDatabaseFails() {
+        ScriptBuffer buffer = sessionRepository.getOrCreate(SESSION_ID);
+        buffer.add(entry(1));
+        buffer.markFlushed(1);
+        when(messageRepository.updateImportant(SESSION_ID, 1, true)).thenThrow(new IllegalStateException("down"));
+
+        assertThrows(IllegalStateException.class, () -> service.setImportant(SESSION_ID, 1, true));
+        assertFalse(buffer.getAll().getFirst().important());
+        assertFalse(buffer.flushLock().isLocked());
+    }
+
+    @Test
     void endSession_flushesAndCleansUp() {
         ScriptBuffer buffer = sessionRepository.getOrCreate(SESSION_ID);
         buffer.add(entry(1));

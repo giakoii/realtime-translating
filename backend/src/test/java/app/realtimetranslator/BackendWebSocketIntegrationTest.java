@@ -203,6 +203,12 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
                 second.sendMessage(new TextMessage(audioFrame(running, 2, pcm)));
                 second.sendMessage(new TextMessage(audioFrame(running, 3, pcm)));
                 awaitType(inbound, "TRANSLATION", 4, Duration.ofSeconds(20));
+                second.sendMessage(new TextMessage("{\"type\":\"MARK_IMPORTANT\",\"sessionId\":\"" + running
+                        + "\",\"sequenceNumber\":1,\"important\":true}"));
+                second.sendMessage(new TextMessage("{\"type\":\"MARK_IMPORTANT\",\"sessionId\":\"" + running
+                        + "\",\"sequenceNumber\":99,\"important\":true}"));
+                assertThat(awaitType(inbound, "ERROR", 1, Duration.ofSeconds(5)).getFirst().path("code").asString())
+                        .isEqualTo("MARK_FAILED");
                 assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc(running)).isEmpty();
             } finally {
                 app.close();
@@ -214,6 +220,9 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(meeting.getTotalMessages()).isEqualTo(4);
         assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("sess_still_running"))
                 .extracting(MessageEntity::getSpeaker).containsExactly("me", "others", null, null);
+        assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("sess_still_running"))
+                .extracting(MessageEntity::isImportant).containsExactly(false, true, false, false);
+        assertThat(messageRepository.updateImportant("sess_still_running", 1, false)).isOne();
     }
 
     private String audioFrame(String sessionId, long sequence, byte[] pcm, String speaker) {

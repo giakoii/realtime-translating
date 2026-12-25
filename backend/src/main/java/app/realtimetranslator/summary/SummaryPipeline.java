@@ -45,6 +45,7 @@ public class SummaryPipeline {
         int tailStart = Math.max(head, entries.size() - config.tailEntries());
         List<ScriptEntry> selected = new ArrayList<>(head + entries.size() - tailStart);
         selected.addAll(entries.subList(0, head));
+        entries.subList(head, tailStart).stream().filter(ScriptEntry::important).forEach(selected::add);
         selected.addAll(entries.subList(tailStart, entries.size()));
         return List.copyOf(selected);
     }

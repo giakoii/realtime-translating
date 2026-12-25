@@ -37,8 +37,16 @@ class SummaryPromptBuilderTest {
         assertTrue(transcript.contains("[2] Người dùng, vi: Chào"));
     }
 
+    @Test
+    void starsTheSentencesTheUserMarked() {
+        var marked = new ScriptEntry("id", "s", "金曜日です", "Thứ Sáu", "ja", "vi", Instant.EPOCH, 3, "others", true);
+
+        assertTrue(new SummaryPromptBuilder().transcript(List.of(marked)).startsWith("[3] ★ Người khác, ja: 金曜日です"));
+        assertTrue(new SummaryPromptBuilder().systemPrompt(List.of()).contains("★"));
+    }
+
     static ScriptEntry entry(long sequence) {
         return new ScriptEntry("id-" + sequence, "session01", "original-" + sequence,
-                "translated-" + sequence, "ja", "vi", Instant.EPOCH, sequence, null);
+                "translated-" + sequence, "ja", "vi", Instant.EPOCH, sequence, null, false);
     }
 }

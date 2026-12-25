@@ -44,6 +44,21 @@ public class ScriptBuffer {
         entries.add(entry);
     }
 
+    /** The position of a sentence, or -1 when it is not in this session. */
+    int indexOf(long sequenceNumber) {
+        for (int index = entries.size() - 1; index >= 0; index--) {
+            if (entries.get(index).sequenceNumber() == sequenceNumber) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Must be called with the {@link #flushLock()} held, so a flush never misses the change. */
+    void setImportant(int index, boolean important) {
+        entries.set(index, entries.get(index).withImportant(important));
+    }
+
     /**
      * Returns N most recent original-language lines for translation context.
      *

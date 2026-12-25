@@ -104,6 +104,33 @@ public class BufferPersistService {
     }
 
     /**
+     * Marks or unmarks one sentence of a running session, also when it is already saved.
+     *
+     * @return false when the session has no such sentence
+     */
+    public boolean setImportant(String sessionId, long sequenceNumber, boolean important) {
+        ScriptBuffer buffer = sessionRepository.get(sessionId).orElse(null);
+        if (buffer == null) {
+            return false;
+        }
+        ReentrantLock lock = buffer.flushLock();
+        lock.lock();
+        try {
+            int index = buffer.indexOf(sequenceNumber);
+            if (index < 0) {
+                return false;
+            }
+            if (index < buffer.flushedCount()) {
+                messageRepository.updateImportant(sessionId, sequenceNumber, important);
+            }
+            buffer.setImportant(index, important);
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Finalizes a meeting once. The buffer remains reachable if either the final
      * message save or meeting update fails, allowing the close retrier to recover.
      */
@@ -181,6 +208,7 @@ public class BufferPersistService {
         entity.setTargetLang(entry.targetLang());
         entity.setSpokenAt(entry.timestamp());
         entity.setSpeaker(entry.speaker());
+        entity.setImportant(entry.important());
         return entity;
     }
 }

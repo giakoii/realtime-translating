@@ -18,6 +18,7 @@ import java.util.UUID;
  * @param timestamp       when the utterance was spoken (client-side)
  * @param sequenceNumber  monotonic order within session, used for DB ordering
  * @param speaker         "me" or "others", or null when only the microphone was recorded
+ * @param important       whether the user marked it
  */
 public record ScriptEntry(
     String id,
@@ -28,8 +29,14 @@ public record ScriptEntry(
     String targetLang,
     Instant timestamp,
     long sequenceNumber,
-    String speaker
+    String speaker,
+    boolean important
 ) {
+
+    ScriptEntry withImportant(boolean marked) {
+        return new ScriptEntry(id, sessionId, originalText, translatedText, sourceLang, targetLang,
+                timestamp, sequenceNumber, speaker, marked);
+    }
 
     /**
      * Creates a new ScriptEntry with an auto-generated UUID.
@@ -53,7 +60,8 @@ public record ScriptEntry(
                 targetLang,
                 timestamp,
                 sequenceNumber,
-                speaker
+                speaker,
+                false
         );
     }
 }
