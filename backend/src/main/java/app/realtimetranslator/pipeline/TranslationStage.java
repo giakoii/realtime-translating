@@ -1,6 +1,7 @@
 package app.realtimetranslator.pipeline;
 
 import app.realtimetranslator.config.AppProperties;
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.GptClient;
 import app.realtimetranslator.session.SessionRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ public class TranslationStage implements PipelineStage {
     private final GptClient client;
     private final SessionRepository sessions;
     private final AppProperties properties;
+    private final Glossary glossary;
 
     @Override
     public void process(PipelineContext context) {
@@ -32,7 +34,8 @@ public class TranslationStage implements PipelineStage {
         context.setTargetLanguage("ja".equals(source) ? "vi" : "ja");
         try {
             String translated = client.translate(context.getOriginalText(), source, context.getTargetLanguage(),
-                    buffer.get().getRecentOriginalLines(properties.translation().contextWindowSize()));
+                    buffer.get().getRecentOriginalLines(properties.translation().contextWindowSize()),
+                    glossary.linesFor(context.getOriginalText()));
             context.setTranslatedText(translated == null ? "" : translated.trim());
         } catch (Exception failure) {
             context.setTranslatedText("");

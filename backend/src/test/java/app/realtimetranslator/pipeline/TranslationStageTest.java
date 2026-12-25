@@ -1,6 +1,7 @@
 package app.realtimetranslator.pipeline;
 
 import app.realtimetranslator.config.AppProperties;
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.GptClient;
 import app.realtimetranslator.session.ScriptBuffer;
 import app.realtimetranslator.session.ScriptEntry;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.*;
 class TranslationStageTest {
     private final GptClient client = mock(GptClient.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
+    private final Glossary glossary = mock(Glossary.class);
     private TranslationStage stage;
     private ScriptBuffer buffer;
 
@@ -30,12 +32,14 @@ class TranslationStageTest {
         buffer.add(entry(2, "second"));
         buffer.add(entry(3, "third"));
         when(sessions.get("session_01")).thenReturn(Optional.of(buffer));
-        stage = new TranslationStage(client, sessions, properties);
+        stage = new TranslationStage(client, sessions, properties, glossary);
     }
 
     @Test
     void japaneseTargetsVietnameseAndUsesConfiguredRecentContext() {
-        when(client.translate("current", "ja", "vi", List.of("second", "third"))).thenReturn("  ban dich  ");
+        when(glossary.linesFor("current")).thenReturn(List.of("現在 = hiện tại"));
+        when(client.translate("current", "ja", "vi", List.of("second", "third"),
+                List.of("現在 = hiện tại"))).thenReturn("  ban dich  ");
         PipelineContext context = context("ja");
 
         stage.process(context);
@@ -47,7 +51,7 @@ class TranslationStageTest {
 
     @Test
     void vietnameseTargetsJapanese() {
-        when(client.translate(anyString(), eq("vi"), eq("ja"), anyList())).thenReturn("訳");
+        when(client.translate(anyString(), eq("vi"), eq("ja"), anyList(), anyList())).thenReturn("訳");
         PipelineContext context = context("vi");
         stage.process(context);
         assertEquals("ja", context.getTargetLanguage());
@@ -56,7 +60,7 @@ class TranslationStageTest {
 
     @Test
     void translationFailureFallsBackToEmptyTextWithoutAborting() {
-        when(client.translate(anyString(), anyString(), anyString(), anyList()))
+        when(client.translate(anyString(), anyString(), anyString(), anyList(), anyList()))
                 .thenThrow(new IllegalStateException("provider"));
         PipelineContext context = context("ja");
         stage.process(context);

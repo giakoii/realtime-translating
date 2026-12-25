@@ -2,6 +2,7 @@ package app.realtimetranslator.summary;
 
 import app.realtimetranslator.config.AppProperties;
 import app.realtimetranslator.events.SummaryGenerated;
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.GptClient;
 import app.realtimetranslator.session.ScriptEntry;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +29,7 @@ class SummaryPipelineTest {
         when(properties.summary()).thenReturn(new AppProperties.Summary(
                 "gpt-4o", .5, 2000, 30, 1, 3, 50, 200, 1000, 10));
         pipeline = new SummaryPipeline(gptClient, new SummaryPromptBuilder(),
-                JsonMapper.builder().build(), publisher, properties);
+                JsonMapper.builder().build(), publisher, properties, mock(Glossary.class));
     }
 
     @Test

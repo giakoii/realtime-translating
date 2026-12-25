@@ -39,7 +39,7 @@ class GeminiClientsTest {
     void translationReturnsFirstCandidateTextAndSendsApiKeyHeader() throws Exception {
         AtomicInteger calls = start(exchange -> respond(exchange, 200, candidate("xin chao")));
 
-        String result = new GptClient(properties(Map.of())).translate("hello", "ja", "vi", List.of("context"));
+        String result = new GptClient(properties(Map.of())).translate("hello", "ja", "vi", List.of("context"), List.of());
 
         assertEquals("xin chao", result);
         assertEquals(1, calls.get());
@@ -74,7 +74,7 @@ class GeminiClientsTest {
             }
         });
         String result = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "1")))
-                .translate("hello", "ja", "vi", List.of());
+                .translate("hello", "ja", "vi", List.of(), List.of());
         assertEquals("ok", result);
         assertEquals(2, calls.get());
 
@@ -82,7 +82,7 @@ class GeminiClientsTest {
         calls = start(exchange -> respond(exchange, 400, "bad request"));
         GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "2")));
         assertThrows(RestClientException.class,
-                () -> client.translate("hello", "ja", "vi", List.of()));
+                () -> client.translate("hello", "ja", "vi", List.of(), List.of()));
         assertEquals(1, calls.get());
     }
 
@@ -99,12 +99,12 @@ class GeminiClientsTest {
         });
         GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "1")));
         long started = System.nanoTime();
-        assertEquals("ok", client.translate("hello", "ja", "vi", List.of()));
+        assertEquals("ok", client.translate("hello", "ja", "vi", List.of(), List.of()));
         assertTrue(System.nanoTime() - started < 2_000_000_000L);
 
         calls.set(0);
         wait.set("2970s");
-        assertThrows(RestClientException.class, () -> client.translate("hello", "ja", "vi", List.of()));
+        assertThrows(RestClientException.class, () -> client.translate("hello", "ja", "vi", List.of(), List.of()));
         assertEquals(1, calls.get());
     }
 
@@ -119,7 +119,7 @@ class GeminiClientsTest {
         });
 
         WhisperResponse result = new WhisperClient(properties(Map.of(
-                "app.gemini.stt.max-retries", "1"))).transcribe(new byte[] {0, 0}, 16000);
+                "app.gemini.stt.max-retries", "1"))).transcribe(new byte[] {0, 0}, 16000, List.of());
 
         assertEquals("hello", result.text());
         assertEquals("ja", result.language());
@@ -135,10 +135,31 @@ class GeminiClientsTest {
             respond(exchange, 200, candidate("{\"text\":\"\",\"language\":\"\"}"));
         });
 
-        new WhisperClient(properties(Map.of())).transcribe(new byte[] {0, 0}, 16000);
+        new WhisperClient(properties(Map.of())).transcribe(new byte[] {0, 0}, 16000, List.of());
 
         assertTrue(body.get().contains("\"inlineData\""));
         assertTrue(body.get().contains("\"mimeType\":\"audio/wav\""));
+    }
+
+    @Test
+    void glossaryIsAddedToThePromptsOnlyWhenItHasTerms() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        start(exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, candidate("{\"text\":\"\",\"language\":\"\"}"));
+        });
+        var speech = new WhisperClient(properties(Map.of()));
+        var text = new GptClient(properties(Map.of()));
+
+        speech.transcribe(new byte[] {0, 0}, 16000, List.of("田中 = Tanaka"));
+        assertTrue(body.get().contains("actually spoken") && body.get().contains("田中 = Tanaka"));
+        speech.transcribe(new byte[] {0, 0}, 16000, List.of());
+        assertFalse(body.get().contains("Japanese = Vietnamese"));
+
+        text.translate("hello", "ja", "vi", List.of(), List.of("田中 = Tanaka"));
+        assertTrue(body.get().contains("Always use these translations") && body.get().contains("田中 = Tanaka"));
+        text.translate("hello", "ja", "vi", List.of(), List.of());
+        assertFalse(body.get().contains("Japanese = Vietnamese"));
     }
 
     @Test
@@ -147,7 +168,7 @@ class GeminiClientsTest {
         GptClient client = new GptClient(properties(Map.of("app.gemini.translation.max-retries", "2")));
 
         assertThrows(RestClientException.class,
-                () -> client.translate("hello", "ja", "vi", List.of()));
+                () -> client.translate("hello", "ja", "vi", List.of(), List.of()));
         assertEquals(1, calls.get());
     }
 
@@ -157,7 +178,7 @@ class GeminiClientsTest {
         WhisperClient client = new WhisperClient(properties(Map.of()));
 
         assertThrows(RestClientException.class,
-                () -> client.transcribe(new byte[] {0, 0}, 16000));
+                () -> client.transcribe(new byte[] {0, 0}, 16000, List.of()));
     }
 
     @Test
@@ -175,7 +196,7 @@ class GeminiClientsTest {
                 "app.gemini.translation.max-retries", "0")));
 
         assertThrows(RestClientException.class,
-                () -> client.translate("hello", "ja", "vi", List.of()));
+                () -> client.translate("hello", "ja", "vi", List.of(), List.of()));
         assertEquals(1, calls.get());
     }
 

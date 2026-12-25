@@ -41,16 +41,23 @@ public class WhisperClient {
                 Duration.ofSeconds(stt.timeoutSeconds()));
     }
 
-    public WhisperResponse transcribe(byte[] pcmAudio, int sampleRate) {
+    public WhisperResponse transcribe(byte[] pcmAudio, int sampleRate, List<String> glossary) {
+        // Groq gets no glossary: Whisper's prompt should be in the spoken language, which is not known yet.
         if (groqClient != null) return groqClient.transcribe(pcmAudio, sampleRate);
         byte[] wavAudio = AudioConverter.addWavHeader(pcmAudio, sampleRate, 1, 16);
         var request = new GeminiContent.Request(
                 null,
                 List.of(new GeminiContent.Content("user", List.of(
-                        new GeminiContent.Part(TRANSCRIPTION_PROMPT, null),
+                        new GeminiContent.Part(prompt(glossary), null),
                         GeminiContent.audio(Base64.getEncoder().encodeToString(wavAudio))))),
                 new GeminiContent.GenerationConfig(0, 4096, "application/json"));
         return parse(GeminiContent.generate(restClient, model, request, maxRetries));
+    }
+
+    private static String prompt(List<String> glossary) {
+        return glossary.isEmpty() ? TRANSCRIPTION_PROMPT : TRANSCRIPTION_PROMPT
+                + "\nThe speaker may use these terms (Japanese = Vietnamese). Use their spelling only for words "
+                + "that are actually spoken, and never add or translate them:\n" + String.join("\n", glossary);
     }
 
     private static WhisperResponse parse(String json) {

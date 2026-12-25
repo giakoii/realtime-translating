@@ -1,5 +1,6 @@
 package app.realtimetranslator;
 
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.session.entity.MeetingEntity;
 import app.realtimetranslator.session.entity.MessageEntity;
 import app.realtimetranslator.session.repository.MeetingRepository;
@@ -172,6 +173,8 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
                     "--spring.datasource.password=" + environment.getProperty("spring.datasource.password"));
             try {
                 String url = "ws://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port") + "/ws/audio";
+                var glossary = app.getBean(Glossary.class);
+                var termIds = List.of(glossary.add("発言", "phát biểu").getId(), glossary.add("田中", "Tanaka").getId());
                 byte[] pcm = deterministicPcm(6_400);
 
                 String closed = "sess_closed_early";
@@ -184,6 +187,13 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
                 first.sendMessage(new TextMessage("{\"type\":\"CLOSE_SESSION\",\"sessionId\":\"" + closed + "\"}"));
                 awaitCondition(Duration.ofSeconds(20), () -> summaryRepository.findAll().stream()
                         .anyMatch(summary -> summary.getMessagesCount() == 3));
+
+                assertThat(provider.requests(FakeGeminiServer.TRANSCRIPTION)).hasSize(3).allSatisfy(request ->
+                        assertThat(request.bodyAsUtf8()).contains("発言 = phát biểu", "田中 = Tanaka"));
+                assertThat(provider.requests(FakeGeminiServer.TEXT).stream().map(FakeGeminiServer.CapturedRequest::bodyAsUtf8)
+                        .filter(body -> !body.contains("concise meeting title"))).hasSize(4).allSatisfy(body ->
+                        assertThat(body).contains("発言 = phát biểu").doesNotContain("田中"));
+                termIds.forEach(glossary::remove);
 
                 String running = "sess_still_running";
                 inbound.clear();

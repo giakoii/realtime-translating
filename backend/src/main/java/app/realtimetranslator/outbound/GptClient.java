@@ -27,11 +27,16 @@ public class GptClient {
                 name.maxTokens(), name.timeoutSeconds(), name.maxRetries());
     }
 
-    public String translate(String text, String fromLang, String toLang, List<String> contextLines) {
+    public String translate(String text, String fromLang, String toLang, List<String> contextLines,
+                            List<String> glossary) {
         var system = new StringBuilder("Translate spoken text from " + fromLang + " to " + toLang
                 + ". Return only the translation and preserve meaning and tone.");
         if (contextLines != null && !contextLines.isEmpty()) {
             system.append("\n\nPrevious source-language context:\n").append(String.join("\n", contextLines));
+        }
+        if (!glossary.isEmpty()) {
+            system.append("\n\nAlways use these translations (Japanese = Vietnamese):\n")
+                    .append(String.join("\n", glossary));
         }
         return translation.generate(system.toString(), text, false);
     }

@@ -1,5 +1,6 @@
 package app.realtimetranslator.pipeline;
 
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.ClientSessionRegistry;
 import app.realtimetranslator.outbound.ServerMessages;
 import app.realtimetranslator.outbound.WhisperClient;
@@ -12,11 +13,11 @@ import static org.mockito.Mockito.*;
 class SpeechStageTest {
     private final WhisperClient client = mock(WhisperClient.class);
     private final ClientSessionRegistry registry = mock(ClientSessionRegistry.class);
-    private final SpeechStage stage = new SpeechStage(client, registry);
+    private final SpeechStage stage = new SpeechStage(client, mock(Glossary.class), registry);
 
     @Test
     void normalizesFullLanguageNameToIsoAndTrimsText() {
-        when(client.transcribe(any(), eq(16000))).thenReturn(new WhisperResponse("  hello  ", "japanese"));
+        when(client.transcribe(any(), eq(16000), any())).thenReturn(new WhisperResponse("  hello  ", "japanese"));
         PipelineContext context = context();
         stage.process(context);
         assertEquals("hello", context.getOriginalText());
@@ -26,7 +27,7 @@ class SpeechStageTest {
 
     @Test
     void unsupportedLanguageAbortsWithoutSettingDetectedLanguage() {
-        when(client.transcribe(any(), anyInt())).thenReturn(new WhisperResponse("hello", "english"));
+        when(client.transcribe(any(), anyInt(), any())).thenReturn(new WhisperResponse("hello", "english"));
         PipelineContext context = context();
         stage.process(context);
         assertTrue(context.isAborted());
@@ -38,7 +39,7 @@ class SpeechStageTest {
 
     @Test
     void nullOrBlankTranscriptionAborts() {
-        when(client.transcribe(any(), anyInt()))
+        when(client.transcribe(any(), anyInt(), any()))
                 .thenReturn(null)
                 .thenReturn(new WhisperResponse("  ", "vi"));
         PipelineContext first = context();
@@ -52,7 +53,7 @@ class SpeechStageTest {
     @Test
     void providerExceptionIsWrappedWithOriginalCause() {
         IllegalStateException cause = new IllegalStateException("provider down");
-        when(client.transcribe(any(), anyInt())).thenThrow(cause);
+        when(client.transcribe(any(), anyInt(), any())).thenThrow(cause);
         SpeechRecognitionException thrown = assertThrows(SpeechRecognitionException.class,
                 () -> stage.process(context()));
         assertSame(cause, thrown.getCause());

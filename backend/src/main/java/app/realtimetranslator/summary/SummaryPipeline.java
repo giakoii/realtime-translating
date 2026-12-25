@@ -2,6 +2,7 @@ package app.realtimetranslator.summary;
 
 import app.realtimetranslator.config.AppProperties;
 import app.realtimetranslator.events.SummaryGenerated;
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.GptClient;
 import app.realtimetranslator.session.ScriptEntry;
 import lombok.RequiredArgsConstructor;
@@ -23,10 +24,12 @@ public class SummaryPipeline {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final AppProperties properties;
+    private final Glossary glossary;
 
     public SummaryResult execute(String sessionId, List<ScriptEntry> entries, String triggerType) {
         List<ScriptEntry> selected = selectEntries(entries);
-        String raw = gptClient.summarize(promptBuilder.systemPrompt(), promptBuilder.transcript(selected));
+        String transcript = promptBuilder.transcript(selected);
+        String raw = gptClient.summarize(promptBuilder.systemPrompt(glossary.linesFor(transcript)), transcript);
         SummaryResult result = parse(raw);
         // Published even if the session has ended meanwhile, so the summary is still saved.
         eventPublisher.publishEvent(new SummaryGenerated(this, sessionId, result, triggerType, entries.size()));

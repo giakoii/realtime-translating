@@ -2,6 +2,7 @@ package app.realtimetranslator.pipeline;
 
 import app.realtimetranslator.outbound.WhisperClient;
 import app.realtimetranslator.outbound.WhisperResponse;
+import app.realtimetranslator.glossary.Glossary;
 import app.realtimetranslator.outbound.ClientSessionRegistry;
 import app.realtimetranslator.outbound.LanguageCodes;
 import app.realtimetranslator.outbound.ServerMessages;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 public class SpeechStage implements PipelineStage {
 
     private final WhisperClient whisperClient;
+    private final Glossary glossary;
     private final ClientSessionRegistry registry;
 
     @Override
@@ -30,7 +32,8 @@ public class SpeechStage implements PipelineStage {
         try {
             response = whisperClient.transcribe(
                 context.getAudioBytes(),
-                context.getSampleRate()
+                context.getSampleRate(),
+                glossary.lines()
             );
         } catch (Exception failure) {
             throw new SpeechRecognitionException(failure);

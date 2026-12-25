@@ -14,9 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
@@ -153,6 +155,35 @@ class PersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(transcript.get(1).path("sequenceNumber").asLong()).isEqualTo(2);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.get().uri("/api/sessions/missing").retrieve().body(String.class))
                 .isInstanceOf(HttpClientErrorException.NotFound.class);
+    }
+
+    @Test
+    void glossaryTermsCanBeAddedListedAndRemovedButNotRepeated() {
+        var client = RestClient.create("http://127.0.0.1:" + port + "/api/glossary");
+        var added = addTerm(client, "{\"japanese\":\"  結合\\nテスト \",\"vietnamese\":\"kiểm thử tích hợp\"}");
+        try {
+            assertThat(added.path("japanese").asString()).isEqualTo("結合 テスト");
+            var listed = objectMapper.readTree(client.get().retrieve().body(String.class));
+            assertThat(listed.get(0)).isEqualTo(added);
+            assertThat(jdbcTemplate.queryForObject("select vietnamese from glossary_terms", String.class))
+                    .isEqualTo("kiểm thử tích hợp");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> addTerm(client, "{\"japanese\":\"結合 テスト\",\"vietnamese\":\"khác\"}"))
+                    .isInstanceOf(HttpClientErrorException.Conflict.class);
+            for (String invalid : List.of("{}", "{\"japanese\":\"語\",\"vietnamese\":\" \"}",
+                    "{\"japanese\":\"" + "語".repeat(101) + "\",\"vietnamese\":\"từ\"}")) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> addTerm(client, invalid))
+                        .isInstanceOf(HttpClientErrorException.BadRequest.class);
+            }
+        } finally {
+            client.delete().uri("/" + added.path("id").asString()).retrieve().toBodilessEntity();
+        }
+        assertThat(client.get().retrieve().body(String.class)).isEqualTo("[]");
+        client.delete().uri("/" + added.path("id").asString()).retrieve().toBodilessEntity();
+    }
+
+    private JsonNode addTerm(RestClient client, String json) {
+        return objectMapper.readTree(client.post().contentType(MediaType.APPLICATION_JSON).body(json)
+                .retrieve().body(String.class));
     }
 
     @Test

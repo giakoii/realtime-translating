@@ -3,6 +3,7 @@ import { Controls } from './components/Controls'
 import { MicMonitor } from './components/MicMonitor'
 import { StatusBar } from './components/StatusBar'
 import { SubtitleList } from './components/SubtitleList'
+import { GlossaryPanel } from './components/GlossaryPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { DesktopControls } from './desktop/DesktopControls'
@@ -40,6 +41,7 @@ export default function App() {
         </section>
         <SummaryPanel title={s.title} summary={s.summary} actionItems={s.actionItems} notice={s.notice} />
       </div>
+      <GlossaryPanel />
       <HistoryPanel refreshKey={`${s.sessionId}:${s.connected}:${s.state === 'closed'}`} />
       <footer><span>LinguaLive · Giao tiếp rõ ràng hơn</span><span>Được thiết kế cho những cuộc trò chuyện có ý nghĩa.</span></footer>
     </main>
