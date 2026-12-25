@@ -1,21 +1,82 @@
-# Realtime Translator
+<div align="center">
 
-Dịch hội thoại Nhật ↔ Việt qua microphone, hiển thị phụ đề, tóm tắt cuộc họp và lưu vào PostgreSQL. Backend Spring Boot chạy trên JDK 25; frontend React chạy trong Chrome hoặc Edge.
+<img src="frontend/src-tauri/icons/128x128.png" width="88" alt="Biểu tượng LinguaLive">
 
-## Chạy trên máy local
+# LinguaLive
 
-Yêu cầu: JDK 25, Node.js/npm và PostgreSQL 16 (hoặc Docker Desktop).
+**Phiên dịch hội thoại Nhật ↔ Việt theo thời gian thực, có phụ đề nổi, tóm tắt và lịch sử cuộc họp.**
+
+![Java 25](https://img.shields.io/badge/Java-25-437291)
+![Spring Boot 4](https://img.shields.io/badge/Spring_Boot-4.1-6DB33F)
+![React 19](https://img.shields.io/badge/React-19-149ECA)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1)
+
+<img src="assets/readme/main.png" width="920" alt="Màn hình chính: phụ đề song ngữ ở bên trái, tóm tắt và việc cần làm ở bên phải">
+
+</div>
+
+LinguaLive nghe micro hoặc âm thanh cuộc họp online, nhận dạng tiếng Nhật và tiếng Việt, dịch sang ngôn ngữ còn lại rồi hiện phụ đề ngay. Nội dung được lưu vào PostgreSQL trên máy của bạn để xem lại, tóm tắt và hỏi đáp. Phần nhận dạng và dịch dùng Gemini hoặc Groq với API key của bạn.
+
+> Ảnh trong tài liệu chụp từ ứng dụng thật với nội dung hội thoại minh họa.
+
+## Mục lục
+
+- [Tính năng](#tính-năng)
+- [Bắt đầu nhanh](#bắt-đầu-nhanh)
+- [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
+- [Cách hoạt động](#cách-hoạt-động)
+- [Cấu hình](#cấu-hình)
+- [API](#api)
+- [Phát triển](#phát-triển)
+- [Kiểm thử](#kiểm-thử)
+- [Quyền riêng tư và giới hạn](#quyền-riêng-tư-và-giới-hạn)
+- [Xử lý sự cố](#xử-lý-sự-cố)
+
+## Tính năng
+
+| Tính năng | Mô tả | Trình duyệt | Desktop |
+|---|---|:---:|:---:|
+| Phụ đề song ngữ | Tự nhận ra tiếng Nhật hay tiếng Việt và dịch hai chiều | ✓ | ✓ |
+| Tóm tắt | Nội dung chính, việc cần làm và tên cuộc họp | ✓ | ✓ |
+| Lịch sử | Xem lại, sao chép, tải TXT hoặc Markdown, in ra PDF | ✓ | ✓ |
+| Hỏi đáp về cuộc họp | Câu trả lời kèm câu gốc làm căn cứ | ✓ | ✓ |
+| Gợi ý câu trả lời | Gõ ý tiếng Việt, nhận câu tiếng Nhật kèm romaji | ✓ | ✓ |
+| Từ điển thuật ngữ | Giữ cách dịch tên riêng và từ chuyên ngành thống nhất | ✓ | ✓ |
+| Đánh dấu câu quan trọng | `Ctrl+Alt+M` hoặc nút ☆ | ✓ | ✓ |
+| Dịch cuộc họp online | Dịch cả tiếng người bên kia trong Teams, Zoom… | | ✓ |
+| Phụ đề nổi | Cửa sổ trong suốt luôn nằm trên ứng dụng khác | | ✓ |
+| Khởi động một lần | Mở app là database và backend tự chạy | | ✓ |
+
+## Bắt đầu nhanh
+
+Bạn cần một API key của [Gemini](https://aistudio.google.com/apikey) hoặc [Groq](https://console.groq.com/keys). Chọn một trong hai cách chạy.
+
+### Cách 1: ứng dụng desktop (Windows)
+
+Bộ cài kèm sẵn backend và Java, nên máy dùng chỉ cần thêm [Docker Desktop](https://www.docker.com/products/docker-desktop/) để chạy database. Repo không chứa bộ cài; xem [Tạo bộ cài](#tạo-bộ-cài-desktop) để tự tạo.
+
+1. Cài Docker Desktop, rồi chạy `LinguaLive_0.1.0_x64-setup.exe`.
+2. Mở LinguaLive, vào **Cài đặt**, chọn Gemini hoặc Groq và dán API key.
+3. Chờ database và backend khởi động. Lần đầu cần mạng để tải PostgreSQL và có thể mất vài phút.
+4. Bấm **Bắt đầu phiên**.
+
+### Cách 2: chạy từ mã nguồn trên trình duyệt
+
+Cần JDK 25, Node.js 20 trở lên, Docker Desktop (hoặc PostgreSQL 16 có sẵn) và Chrome hoặc Edge.
+
+Terminal 1, chạy từ thư mục gốc của repo:
 
 ```powershell
 docker compose up -d
 
-$env:JAVA_HOME = 'C:\Users\KhoiPG\.jdks\openjdk-25'
+$env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:GEMINI_API_KEY = 'your-key'
 cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-Mở terminal khác:
+Terminal 2:
 
 ```powershell
 cd frontend
@@ -23,86 +84,305 @@ npm ci
 npm run dev
 ```
 
-Mở `http://localhost:5173`, cho phép microphone, rồi bắt đầu phiên. Nút tạm dừng ngừng thu âm; nút tóm tắt yêu cầu tổng hợp nội dung; nút kết thúc lưu các câu còn lại. Backend mặc định ở `http://localhost:8080`; frontend dùng WebSocket `/ws/audio` cho audio và kết quả.
+Mở <http://localhost:5173>, cho phép dùng micro rồi bấm **Bắt đầu phiên**. Flyway tự tạo bảng khi backend khởi động. Trên Linux/macOS dùng `./mvnw` thay cho `.\mvnw.cmd`.
 
-Nếu dùng PostgreSQL có sẵn, cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. Các giá trị mặc định là `jdbc:postgresql://localhost:5432/realtime_translator`, `postgres`, `postgres`. Flyway tự tạo schema khi khởi động. Trên Linux/macOS dùng `./mvnw` thay cho `mvnw.cmd` và đặt `JAVA_HOME` theo máy.
-
-## Ứng dụng desktop (Windows)
-
-Bản desktop (Tauri) mở giao diện web trong cửa sổ riêng và thêm một cửa sổ phụ đề nổi, luôn nằm trên các ứng dụng khác.
-
-### Dùng bản đã cài
-
-Bộ cài kèm sẵn backend và Java, nên máy dùng chỉ cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) để chạy database. Khi mở, ứng dụng tự làm lần lượt:
-
-1. Dùng luôn backend nếu đã có ở địa chỉ trong "Cài đặt".
-2. Nếu cổng 5432 chưa có gì chạy, bật Docker Desktop và database. Lần đầu cần mạng để tải PostgreSQL.
-3. Chạy backend kèm theo. Đóng ứng dụng thì backend lưu các cuộc họp đang mở rồi tự dừng; database vẫn chạy trong Docker.
-
-Lần đầu, mở "Cài đặt", chọn Gemini hoặc Groq và dán API key. Key được giữ trong Windows Credential Manager. Có thể bỏ qua bước này nếu Windows đã có biến môi trường `GEMINI_API_KEY`, hoặc `GROQ_ENABLED` và `GROQ_API_KEY`.
-
-- Database dùng chung dữ liệu với lệnh `docker compose up -d` chạy từ thư mục tên `realtime-translating`. Nếu trước đây bạn chạy từ thư mục tên khác, hãy bật database cũ trước khi mở ứng dụng để dùng tiếp dữ liệu cũ.
-- Muốn dùng PostgreSQL riêng, đặt `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` trong biến môi trường của Windows; khi đó ứng dụng không đụng tới Docker.
-- Nhật ký backend: `%LOCALAPPDATA%\app.lingualive.desktop\backend.log`, ghi mới mỗi lần khởi động.
-
-### Chạy khi phát triển và tạo bộ cài
-
-`npm run desktop` không kèm backend, vì vậy hãy tự chạy PostgreSQL và backend như phần trên.
-
-Cần cài thêm: Rust 1.92 trở lên ([rustup](https://rustup.rs), toolchain MSVC; chạy `rustup update` nếu đã cài), [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) với mục "Desktop development with C++", và WebView2 (Windows 10/11 thường có sẵn).
+Muốn dùng Groq, thay `GEMINI_API_KEY` bằng:
 
 ```powershell
-cd frontend
-npm ci
-npm run desktop         # chạy khi phát triển; tắt `npm run dev` trước vì dùng chung cổng 5173
-npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\nsis, cần JAVA_HOME trỏ tới JDK 25
+$env:GROQ_ENABLED = 'true'
+$env:GROQ_API_KEY = 'your-key'
 ```
 
-Lần biên dịch đầu mất vài phút. Địa chỉ backend mặc định lấy từ `VITE_WS_URL` lúc build; đổi địa chỉ khác trong mục "Cài đặt" của ứng dụng.
+## Hướng dẫn sử dụng
 
-Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. `Ctrl+Alt+M` đánh dấu câu mới nhất là quan trọng. Đóng cửa sổ chính sẽ thoát ứng dụng.
+### Phiên dịch một cuộc họp
 
-### Dịch cuộc họp online
+1. Chọn micro. Trên desktop, chọn thêm **Âm thanh cuộc họp** nếu họp online.
+2. Bấm **Bắt đầu phiên** và nói tự nhiên. Phụ đề hiện sau khi người nói ngừng một lúc ngắn.
+3. **Tạm dừng** ngừng thu âm; **Tóm tắt ngay** tạo bản tóm tắt từ đầu cuộc họp.
+4. **Kết thúc** lưu các câu còn lại và đưa cuộc họp vào lịch sử.
 
-Mục "Âm thanh cuộc họp" chọn loa hoặc tai nghe đang phát tiếng của người bên kia (Teams, Zoom, trình duyệt…). Mặc định là tắt, và phải bật lại mỗi lần mở ứng dụng. Khi bật, ứng dụng dịch riêng hai phía và ghi nhãn "Bạn" (micro) hoặc "Người khác" (âm thanh máy phát) trong phụ đề, lịch sử, file xuất và tóm tắt; nhiều người ở phía bên kia dùng chung một nhãn.
+Tóm tắt cần ít nhất 3 câu. Ứng dụng cũng tự tóm tắt sau 30 giây im lặng; từ lần thứ hai, tóm tắt tự động cần thêm ít nhất 10 câu mới.
 
-- Ứng dụng phải chạy trên chính máy đang mở cuộc họp. Nếu cuộc họp mở trên máy của bạn mà ứng dụng chạy qua Remote Desktop thì không thu được.
-- Mọi âm thanh máy phát qua thiết bị đó đều được dịch, kể cả nhạc, video và tiếng thông báo, và được gửi tới Gemini hoặc Groq. Hãy báo trước cho người tham gia.
-- Nên đeo tai nghe. Khi mở loa ngoài, micro có thể thu lại tiếng loa và tạo câu trùng.
-- Hai phía được gửi riêng nên số request có thể tăng gần gấp đôi, cần lưu ý với gói Groq miễn phí.
+### Phụ đề nổi và cuộc họp online
+
+<img src="assets/readme/overlay.png" width="820" alt="Cửa sổ phụ đề trong suốt nằm trên một cuộc họp trực tuyến minh họa">
+
+Kéo cửa sổ phụ đề để di chuyển, kéo cạnh để đổi cỡ. Rê chuột vào để chỉnh cỡ chữ, độ đậm của nền và ẩn/hiện câu gốc.
+
+| Phím tắt | Tác dụng |
+|---|---|
+| `Ctrl+Alt+S` | Ẩn hoặc hiện phụ đề nổi (desktop) |
+| `Ctrl+Alt+L` | Khóa để chuột bấm xuyên qua, bấm lại để mở khóa (desktop) |
+| `Ctrl+Alt+M` | Đánh dấu câu mới nhất. Desktop dùng được từ mọi cửa sổ; trình duyệt cần đang ở trang này |
+
+Mục **Âm thanh cuộc họp** chọn loa hoặc tai nghe đang phát tiếng người bên kia. Mục này mặc định tắt và phải bật lại mỗi lần mở ứng dụng. Khi bật, phụ đề, lịch sử, file xuất và tóm tắt ghi nhãn **Bạn** (micro) hoặc **Người khác** (âm thanh máy phát); nhiều người ở phía bên kia dùng chung một nhãn.
+
+- Ứng dụng phải chạy trên chính máy đang mở cuộc họp. Nếu cuộc họp ở máy của bạn mà ứng dụng chạy qua Remote Desktop thì không thu được.
+- Mọi âm thanh phát qua thiết bị đó đều được dịch và gửi tới dịch vụ AI, kể cả nhạc và thông báo. Hãy báo trước cho người tham gia.
+- Nên đeo tai nghe, vì micro có thể thu lại tiếng loa và tạo câu trùng.
+- Hai phía được gửi riêng nên số lượt gọi AI có thể tăng gần gấp đôi.
 - Không thu được nội dung có bảo vệ bản quyền, hoặc khi chương trình khác chiếm riêng thiết bị phát.
 
-Nếu micro không hoạt động, kiểm tra Windows Settings > Privacy & security > Microphone và cho phép ứng dụng desktop dùng micro.
+### Gợi ý câu trả lời
 
-## Sử dụng Groq từ terminal
+<img src="assets/readme/reply.png" width="720" alt="Ba câu trả lời tiếng Nhật từ trang trọng đến thông thường, kèm romaji và nút sao chép">
 
-Có thể chọn Groq cho nhận dạng, dịch, tóm tắt và tiêu đề bằng biến môi trường trước khi khởi động backend:
+Gõ ý muốn nói bằng tiếng Việt để nhận vài câu tiếng Nhật, từ trang trọng đến thông thường. Trong khi họp, 10 câu gần nhất được gửi kèm làm ngữ cảnh. AI có thể diễn đạt sai ý, nên kiểm tra lại các câu quan trọng trước khi nói.
 
-```sh
-export GROQ_ENABLED=true
-export GROQ_API_KEY="your-key"
-cd backend
-./mvnw spring-boot:run
+### Lịch sử và hỏi đáp
+
+<img src="assets/readme/history.png" width="820" alt="Chi tiết cuộc họp với câu hỏi, câu trả lời và hai câu gốc làm căn cứ">
+
+Mở một cuộc họp đã kết thúc để đọc lại, xuất file hoặc đặt câu hỏi. Mỗi câu hỏi độc lập với câu trước, gửi kèm tối đa 1000 câu cuối của cuộc họp và không được lưu lại.
+
+Câu đã đánh dấu có ★ trong phụ đề, lịch sử và file xuất, được ưu tiên khi tóm tắt và lọc riêng được. Chỉ đánh dấu hoặc bỏ dấu được trong khi phiên còn chạy.
+
+### Từ điển thuật ngữ
+
+<img src="assets/readme/glossary.png" width="820" alt="Từ điển với các cặp thuật ngữ tiếng Nhật và tiếng Việt">
+
+Lưu tối đa 100 cặp Nhật ↔ Việt, dùng cho cả hai chiều. Thay đổi có hiệu lực từ câu tiếp theo; cuộc họp đã lưu không đổi. Muốn sửa một cặp thì xóa rồi thêm lại.
+
+- Từ điển giúp AI dịch thống nhất hơn nhưng không bảo đảm đúng mọi lần.
+- Khi dùng Groq, bước nhận dạng giọng nói không dùng từ điển, vì gợi ý cho Whisper nên cùng ngôn ngữ với câu nói mà ứng dụng chưa biết trước.
+
+### Cài đặt
+
+<img src="assets/readme/settings.png" width="820" alt="Màn hình cài đặt dịch vụ AI, API key, địa chỉ backend và thời gian chờ">
+
+- **Dịch vụ AI và API key** (chỉ trên desktop): key được giữ trong Windows Credential Manager và chỉ dùng cho backend do ứng dụng khởi động.
+- **Địa chỉ backend**: chỉ đổi được khi không có phiên đang chạy; bấm **Về mặc định** để quay lại địa chỉ ban đầu.
+- **Chờ im lặng trước khi gửi**: ngắn hơn thì phụ đề ra nhanh hơn nhưng tốn nhiều lượt gọi AI và câu dễ bị cắt rời.
+
+## Cách hoạt động
+
+### Kiến trúc
+
+```mermaid
+flowchart LR
+    subgraph client["Trình duyệt hoặc ứng dụng desktop"]
+        audio["Micro và<br/>âm thanh cuộc họp"] --> vad["Phát hiện giọng nói<br/>và gộp câu"]
+        ui["Phụ đề, lịch sử,<br/>cài đặt"]
+        overlay["Phụ đề nổi<br/>(desktop)"]
+        ui --> overlay
+    end
+    subgraph server["Backend Spring Boot"]
+        ws["WebSocket<br/>/ws/audio"] --> pipeline["Nhận dạng → Dịch → Lưu tạm"]
+        pipeline --> summary["Tóm tắt và đặt tên"]
+        rest["REST /api"]
+    end
+    ai["Gemini hoặc Groq"]
+    db[("PostgreSQL")]
+    vad -->|"âm thanh PCM"| ws
+    ws -->|"phụ đề, tóm tắt"| ui
+    ui <--> rest
+    pipeline <--> ai
+    summary <--> ai
+    rest <--> ai
+    pipeline --> db
+    summary --> db
+    rest <--> db
 ```
 
-Các model mặc định là `whisper-large-v3-turbo`, `openai/gpt-oss-20b` và `openai/gpt-oss-120b`. Có thể chọn model khác bằng `GROQ_STT_MODEL`, `GROQ_TRANSLATION_MODEL` và `GROQ_SUMMARY_MODEL`. Groq áp dụng hạn mức theo tài khoản, xem mức hiện tại tại https://console.groq.com/settings/limits. Cấu hình này được đọc khi backend khởi động.
+Bản desktop dùng chung giao diện web, chạy trong Tauri và thêm phần thu âm thanh máy, phụ đề nổi, phím tắt toàn cục và việc khởi động backend.
 
-### Gói Groq miễn phí
+### Luồng của một câu nói
 
-Gói miễn phí giới hạn cả số lượt gọi lẫn thời lượng audio; xem mức của tài khoản tại https://console.groq.com/settings/limits. Để tiết kiệm lượt, frontend gộp các câu nói sát nhau thành một lượt gửi:
+```mermaid
+sequenceDiagram
+    actor U as Người nói
+    participant C as Giao diện
+    participant B as Backend
+    participant A as Gemini / Groq
+    participant D as PostgreSQL
+    U->>C: Nói một câu
+    C->>C: Phát hiện giọng nói, chờ khoảng lặng
+    C->>B: AUDIO_CHUNK
+    B-->>C: CHUNK_RECEIVED
+    B->>A: Nhận dạng giọng nói
+    A-->>B: Câu gốc và ngôn ngữ
+    B->>A: Dịch, kèm 5 câu gần nhất và thuật ngữ
+    A-->>B: Bản dịch
+    B-->>C: TRANSLATION
+    C-->>U: Hiện phụ đề
+    B->>D: Ghi theo lô 10 câu
+    opt Bấm tóm tắt hoặc im lặng 30 giây
+        B->>A: Tóm tắt cuộc họp
+        B->>D: Lưu tóm tắt và tên cuộc họp
+        B-->>C: SUMMARY và TITLE
+    end
+    U->>C: Kết thúc
+    C->>B: CLOSE_SESSION
+    B->>D: Ghi các câu còn lại
+    B-->>C: SESSION_CLOSED
+```
 
-- `VITE_BATCH_PAUSE_MS` (mặc định `1500`): im lặng bao lâu thì gửi. Tính thêm khoảng 0,8 giây bộ phát hiện giọng nói cần để nhận ra câu đã dứt. Đặt `0` để gửi ngay từng câu.
-- `VITE_BATCH_MAX_SECONDS` (mặc định `20`, từ 3 đến 28): độ dài tối đa của một lượt. Đoạn nói dài hơn được cắt ở chỗ yên nhất trong 5 giây cuối, kể cả khi người nói chưa dừng.
+Các câu trong một phiên được xử lý lần lượt. Nếu bước dịch thất bại, câu gốc vẫn được giữ.
 
-Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Khoảng nghỉ cũng chỉnh được ngay trong mục "Cài đặt" (0 đến 5 giây), không cần build lại; giá trị đó được ưu tiên hơn `VITE_BATCH_PAUSE_MS`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq hoặc Gemini trả HTTP 429, backend chờ đúng thời gian dịch vụ yêu cầu (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
+### Luồng khởi động của ứng dụng desktop
+
+```mermaid
+flowchart TD
+    open["Mở ứng dụng"] --> alive{"Backend đã trả lời ở<br/>địa chỉ trong Cài đặt?"}
+    alive -->|Có| ready["Sẵn sàng"]
+    alive -->|Không| local{"Địa chỉ ở máy này?"}
+    local -->|Không| remote["Báo không kết nối được"]
+    local -->|Có| key{"Có API key?"}
+    key -->|Không| ask["Nhắc nhập key<br/>trong Cài đặt"]
+    key -->|Có| pg{"Có DB_URL hoặc<br/>cổng 5432 đang chạy?"}
+    pg -->|Không| docker["Bật Docker Desktop<br/>và PostgreSQL"] --> java
+    pg -->|Có| java["Chạy backend kèm theo"]
+    java --> ready
+    ready -->|Đóng ứng dụng| save["Backend do ứng dụng chạy<br/>lưu cuộc họp rồi tự dừng"]
+```
+
+Database vẫn chạy trong Docker sau khi đóng ứng dụng. Backend do bạn tự chạy không bị ứng dụng tắt.
+
+### Dữ liệu
+
+```mermaid
+erDiagram
+    meetings ||--o{ messages : "có"
+    meetings ||--o{ summaries : "có"
+    meetings {
+        uuid id PK
+        varchar session_id UK
+        varchar title
+        timestamptz started_at
+        timestamptz ended_at
+        int total_messages
+        boolean transcript_expired
+    }
+    messages {
+        uuid id PK
+        uuid meeting_id FK
+        bigint sequence_number
+        text original_text
+        text translated_text
+        varchar speaker
+        boolean important
+    }
+    summaries {
+        uuid id PK
+        uuid meeting_id FK
+        varchar trigger_type
+        text content
+        jsonb action_items
+    }
+    glossary_terms {
+        uuid id PK
+        varchar japanese UK
+        varchar vietnamese
+    }
+```
+
+Schema do Flyway quản lý trong `backend/src/main/resources/db/migration`.
 
 ## Cấu hình
 
-Các khóa `app.*` nằm trong `backend/src/main/resources/application.yaml`: STT, translation, summary/title, silence, buffer, session queue, audio và WebSocket. `GEMINI_API_KEY` chỉ lấy từ môi trường; `GEMINI_BASE_URL` cho phép trỏ đến provider giả trong test. Frontend có cấu hình kết nối trong `frontend/.env.example`.
+### Biến môi trường của backend
 
-PCM đầu vào là mono 16 kHz, signed 16 bit little endian, base64 trong JSON. Session ID dài 8–64 ký tự chữ/số/`_`/`-`; sequence tăng dần trên mỗi kết nối. Chunk được xử lý tuần tự theo session. Nếu dịch thất bại, bản gốc vẫn được giữ. Tóm tắt cần ít nhất 3 câu và được kích hoạt thủ công hoặc sau 30 giây không nhận audio mới. Từ lần thứ hai trong cùng cuộc họp, tóm tắt tự động cần thêm ít nhất 10 câu mới (`app.summary.auto-min-new-entries`); bấm tay thì không giới hạn. Tóm tắt đang tạo khi phiên kết thúc vẫn được lưu vào lịch sử.
+Các biến này được đọc khi backend khởi động.
 
-## Kiểm tra
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `GEMINI_API_KEY` | | Bắt buộc khi dùng Gemini |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Model cho mọi bước khi dùng Gemini |
+| `GROQ_ENABLED` | `false` | Đặt `true` để dùng Groq thay Gemini |
+| `GROQ_API_KEY` | | Bắt buộc khi dùng Groq |
+| `GROQ_STT_MODEL` | `whisper-large-v3-turbo` | Model nhận dạng giọng nói |
+| `GROQ_TRANSLATION_MODEL` | `openai/gpt-oss-20b` | Model dịch |
+| `GROQ_SUMMARY_MODEL` | `openai/gpt-oss-120b` | Model tóm tắt, gợi ý và hỏi đáp |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/realtime_translator` | Địa chỉ PostgreSQL |
+| `DB_USERNAME`, `DB_PASSWORD` | `postgres`, `postgres` | Tài khoản PostgreSQL |
+| `SERVER_ADDRESS`, `SERVER_PORT` | `127.0.0.1`, `8080` | Nơi backend lắng nghe |
+| `APP_RETENTION_ENABLED` | `false` | Xóa transcript cũ hơn 90 ngày, chạy lúc 03:00 mỗi ngày và giữ lại tóm tắt |
+
+Ngưỡng im lặng, kích thước bộ đệm, giới hạn âm thanh và `app.websocket.allowed-origins` nằm trong [`application.yaml`](backend/src/main/resources/application.yaml).
+
+### Biến môi trường của frontend
+
+Chép [`frontend/.env.example`](frontend/.env.example) thành `frontend/.env.local`, sửa rồi chạy lại `npm run dev`.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `VITE_WS_URL` | `ws://localhost:8080/ws/audio` | Địa chỉ WebSocket của backend |
+| `VITE_BATCH_PAUSE_MS` | `1500` | Im lặng bao lâu thì gửi; `0` là gửi ngay từng câu. Giá trị trong mục Cài đặt được ưu tiên hơn |
+| `VITE_BATCH_MAX_SECONDS` | `20` | Độ dài tối đa của một lượt gửi, từ 3 đến 28 giây |
+
+### Tiết kiệm lượt gọi với Groq miễn phí
+
+Gói miễn phí giới hạn cả số lượt gọi lẫn thời lượng âm thanh; xem mức của tài khoản tại [trang hạn mức của Groq](https://console.groq.com/settings/limits). Frontend đã gộp các câu nói sát nhau thành một lượt gửi. Tăng khoảng chờ thì tốn ít lượt hơn. Nếu hai người đổi lượt nhanh hơn khoảng chờ, tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm khoảng chờ.
+
+Khi dịch vụ trả HTTP 429, backend chờ đúng thời gian được yêu cầu (tối đa 30 giây) rồi thử lại. Nếu phải chờ lâu hơn thì báo lỗi ngay.
+
+## API
+
+### REST
+
+| Phương thức | Đường dẫn | Tác dụng |
+|---|---|---|
+| `GET` | `/api/sessions?page=0&size=20` | Danh sách cuộc họp đã kết thúc |
+| `GET` | `/api/sessions/{sessionId}` | Thông tin một cuộc họp |
+| `GET` | `/api/sessions/{sessionId}/transcript` | Các câu gốc và bản dịch |
+| `GET` | `/api/sessions/{sessionId}/summaries` | Các bản tóm tắt |
+| `POST` | `/api/sessions/{sessionId}/questions` | Hỏi về cuộc họp: `{"question": "…"}` |
+| `POST` | `/api/replies` | Gợi ý câu tiếng Nhật: `{"sessionId": null, "text": "…"}` |
+| `GET`, `POST` | `/api/glossary` | Xem hoặc thêm thuật ngữ: `{"japanese": "…", "vietnamese": "…"}` |
+| `DELETE` | `/api/glossary/{id}` | Xóa thuật ngữ |
+
+### WebSocket `/ws/audio`
+
+| Chiều | Loại message |
+|---|---|
+| Client → backend | `AUDIO_CHUNK`, `MANUAL_SUMMARY`, `MARK_IMPORTANT`, `CLOSE_SESSION` |
+| Backend → client | `CHUNK_RECEIVED`, `TRANSLATION`, `SUMMARY`, `SUMMARY_SKIPPED`, `TITLE`, `SESSION_CLOSED`, `ERROR` |
+
+Âm thanh là PCM mono 16 kHz, signed 16 bit little endian, mã hóa base64 trong JSON. Session ID dài 8–64 ký tự gồm chữ, số, `_` hoặc `-`; `sequenceNumber` tăng dần trong mỗi kết nối. Cấu trúc đầy đủ nằm trong [`contract.ts`](frontend/src/contract.ts).
+
+## Phát triển
+
+### Cấu trúc thư mục
+
+```text
+backend/                       Spring Boot
+  src/main/java/app/realtimetranslator/
+    inbound/                   Nhận WebSocket và kiểm tra dữ liệu
+    pipeline/                  Nhận dạng, dịch, lưu tạm theo thứ tự
+    outbound/                  Gọi Gemini/Groq, gửi kết quả về client
+    session/                   Vòng đời phiên và ghi database
+    silence/, summary/         Phát hiện im lặng, tóm tắt, đặt tên
+    glossary/, history/, reply/  Từ điển, lịch sử và hỏi đáp, gợi ý câu
+  src/main/resources/db/migration/  Schema Flyway
+frontend/
+  src/components/, src/hooks/  Giao diện và luồng âm thanh
+  src/desktop/                 Phần chỉ có trên desktop
+  src-tauri/                   Vỏ desktop viết bằng Rust
+  e2e/                         Kiểm thử Playwright
+compose.yaml                   PostgreSQL cho máy local
+```
+
+### Tạo bộ cài desktop
+
+Ngoài các yêu cầu ở trên, cần:
+
+- Rust 1.92 trở lên ([rustup](https://rustup.rs), toolchain MSVC).
+- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) với mục "Desktop development with C++".
+- WebView2, thường có sẵn trên Windows 10/11.
+
+```powershell
+$env:JAVA_HOME = 'C:\path\to\jdk-25'
+cd frontend
+npm ci
+npm run desktop:build
+```
+
+Bộ cài nằm trong `frontend\src-tauri\target\release\bundle\nsis`. Lần biên dịch đầu mất vài phút.
+
+Khi phát triển, dùng `npm run desktop`. Lệnh này không kèm backend, nên hãy tự chạy PostgreSQL và backend, đồng thời tắt `npm run dev` vì cả hai dùng cổng 5173.
+
+## Kiểm thử
 
 ```powershell
 cd backend
@@ -111,25 +391,21 @@ cd backend
 cd ..\frontend
 npm ci
 npm test
+npm run lint
 npm run build
+npx playwright install chromium
+npm run e2e
 ```
 
-Test mặc định sử dụng Gemini giả, không gọi API trả phí. Các bài integration PostgreSQL dùng Docker hoặc một database thử nghiệm riêng qua `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`. Chỉ trỏ các biến này đến database dành riêng cho test vì các bài kiểm tra tạo và xóa dữ liệu. Nếu cả Docker và URL thử nghiệm đều không có, các bài DB được đánh dấu skip rõ ràng.
+Test dùng dịch vụ AI giả nên không tốn lượt gọi trả phí. Test database cần Docker hoặc một database riêng qua `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` và `TEST_DATABASE_PASSWORD`; nếu không có cả hai thì các bài này được bỏ qua. **Chỉ trỏ tới database dành riêng cho test, vì test tạo và xóa dữ liệu.**
+
+<details>
+<summary><b>E2E với backend thật</b></summary>
+
+Chạy server thử với dịch vụ AI giả. Server dùng cổng 8081 cho WebSocket và 8082 để kiểm tra dữ liệu đã lưu:
 
 ```powershell
-$env:TEST_DATABASE_URL = 'jdbc:postgresql://127.0.0.1:5432/realtime_translator_test'
-$env:TEST_DATABASE_USERNAME = 'postgres'
-$env:TEST_DATABASE_PASSWORD = 'postgres'
-cd backend
-.\mvnw.cmd verify
-```
-
-Các bài WebSocket integration chạy backend thật với Gemini giả và kiểm tra các dòng DB sau khi đóng session. Xem `frontend/README.md` cho kiểm thử trình duyệt và cấu hình E2E.
-
-Để chạy E2E trình duyệt với backend thật nhưng không gọi Gemini, khởi động test harness trong terminal riêng. Harness chạy WebSocket ở port 8081 và endpoint kiểm tra persistence chỉ bind loopback ở port 8082:
-
-```powershell
-$env:JAVA_HOME = 'C:\Users\KhoiPG\.jdks\openjdk-25'
+$env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:TEST_DATABASE_URL = 'jdbc:postgresql://127.0.0.1:5432/realtime_translator_test'
 $env:TEST_DATABASE_USERNAME = 'postgres'
 $env:TEST_DATABASE_PASSWORD = 'postgres'
@@ -146,42 +422,40 @@ $env:E2E_VERIFY_URL = 'http://127.0.0.1:8082/verify'
 npm run e2e:full
 ```
 
-`backend/scripts/verify-db-outage-recovery.ps1` kiểm tra mất DB giữa phiên và phục hồi không mất/trùng message. Script này chủ động stop/start PostgreSQL bằng `pg_ctl`, vì vậy chỉ dùng với cluster test tạm, độc lập, nằm dưới thư mục temp; không trỏ đến database dùng chung hoặc database chứa dữ liệu cần giữ. Khi harness đang chạy với cluster đó:
+</details>
+
+<details>
+<summary><b>Kiểm tra mất database giữa phiên</b></summary>
+
+`backend/scripts/verify-db-outage-recovery.ps1` tắt rồi bật lại PostgreSQL bằng `pg_ctl` để kiểm tra không mất hoặc trùng câu. Chỉ dùng với một cụm PostgreSQL tạm nằm dưới thư mục temp, không dùng với database chứa dữ liệu cần giữ. Khi server thử đang chạy với cụm đó, chạy từ `backend`:
 
 ```powershell
 .\scripts\verify-db-outage-recovery.ps1 -PostgresRoot "$env:TEMP\my-isolated-pg16"
 ```
 
-Kết quả đạt phải có một meeting, đúng bốn message theo thứ tự, `endedAt` và title; script luôn thử khởi động lại PostgreSQL trong `finally` nếu phép thử gặp lỗi.
+</details>
 
-## Từ điển thuật ngữ
+Xem thêm [`frontend/README.md`](frontend/README.md).
 
-Mục "Từ điển thuật ngữ" lưu tối đa 100 cặp Nhật ↔ Việt cho tên riêng và từ chuyên ngành, dùng cho cả hai chiều. Thay đổi có hiệu lực từ câu tiếp theo, kể cả khi đang họp; các cuộc họp đã lưu không đổi. Muốn sửa một cặp thì xóa rồi thêm lại.
+## Quyền riêng tư và giới hạn
 
-- Dịch và tóm tắt chỉ gửi kèm những từ xuất hiện trong nội dung. Nhận dạng giọng nói bằng Gemini gửi kèm toàn bộ từ điển.
-- Khi dùng Groq, bước nhận dạng giọng nói không dùng từ điển: gợi ý cho Whisper nên cùng ngôn ngữ với câu nói, mà ứng dụng chưa biết trước câu đó là tiếng Nhật hay tiếng Việt.
-- Từ điển giúp AI dịch thống nhất hơn nhưng không bảo đảm đúng mọi lần. Nội dung được gửi tới Gemini hoặc Groq, vì vậy không nhập thông tin mật.
+- Âm thanh, câu thoại và thuật ngữ liên quan được gửi tới Gemini hoặc Groq. Không nhập thông tin mật vào từ điển.
+- Transcript và tóm tắt nằm trong PostgreSQL trên máy của bạn. Log không ghi nội dung hội thoại theo mặc định; profile `local` ghi cả tham số SQL nên chỉ dùng với dữ liệu thử.
+- Ứng dụng chưa có đăng nhập và backend mặc định chỉ nhận kết nối từ chính máy đó. Nếu triển khai ra ngoài, hãy dùng HTTPS/WSS, tự thêm lớp xác thực và đặt `app.websocket.allowed-origins` cho đúng.
+- Chỉ chạy một backend trên mỗi database, vì lúc khởi động backend đóng mọi cuộc họp còn mở.
+- Mất kết nối sẽ kết thúc cuộc họp hiện tại; khi kết nối lại, một cuộc họp mới bắt đầu.
+- Tắt backend bình thường sẽ lưu mọi cuộc họp đang mở. Nếu backend bị crash, có thể mất các câu chưa ghi, thường dưới 10 câu.
+- Chưa có đọc bản dịch thành tiếng và chưa nhận ra từng người nói.
 
-## Gợi ý câu trả lời
+## Xử lý sự cố
 
-Dưới phần phụ đề, gõ ý muốn nói bằng tiếng Việt để nhận vài câu tiếng Nhật, từ trang trọng đến thông thường, kèm cách đọc romaji. Trong khi họp, 10 câu gần nhất được gửi kèm làm ngữ cảnh; từ điển thuật ngữ cũng được áp dụng. Mỗi lần bấm là một lượt gọi AI, dùng model của phần tóm tắt. AI có thể diễn đạt sai ý, nên kiểm tra lại các câu quan trọng trước khi nói.
-
-## Hỏi đáp về cuộc họp
-
-Mở một cuộc họp trong lịch sử và gõ câu hỏi, ví dụ "Hạn chốt là khi nào?". Câu trả lời kèm các câu gốc làm căn cứ để đối chiếu. Mỗi câu hỏi là một lượt gọi AI gửi kèm nội dung cuộc họp (tối đa 1000 câu cuối), độc lập với câu hỏi trước và không được lưu lại. Transcript hết hạn sau 90 ngày thì không hỏi được nữa.
-
-## Đánh dấu câu quan trọng
-
-Bấm ☆ ở câu cần nhớ, hoặc nhấn `Ctrl+Alt+M` để đánh dấu câu mới nhất. Trên ứng dụng desktop, phím này dùng được cả khi đang ở cửa sổ khác như Teams; trên trình duyệt thì trang phải đang được chọn. Câu đã đánh dấu có dấu ★ trong phụ đề, lịch sử và file xuất, được ưu tiên khi tóm tắt, và lịch sử có ô lọc riêng. Chỉ đánh dấu hoặc bỏ dấu được trong khi phiên còn chạy.
-
-## Lịch sử cuộc họp
-
-Màn hình lịch sử hiển thị các cuộc họp đã kết thúc cùng transcript và tóm tắt đã lưu. Bạn có thể sao chép, tải TXT hoặc Markdown và dùng hộp thoại in để lưu PDF. Khi chạy Vite ở chế độ phát triển, các yêu cầu `/api` được chuyển đến backend local cổng 8080.
-
-Job dọn transcript sau 90 ngày được tắt mặc định. Sau khi kiểm tra trên bản sao của dữ liệu, đặt `APP_RETENTION_ENABLED=true` để chạy mỗi ngày lúc 03:00 theo múi giờ máy chủ. Job giữ metadata và tóm tắt, đồng thời đánh dấu các cuộc họp có transcript đã được xóa.
-
-## Phạm vi hiện tại
-
-Ứng dụng chạy một backend instance; transcript được giữ trong RAM suốt phiên và ghi vào DB theo batch. Mất kết nối kết thúc meeting, kết nối lại bắt đầu session mới. Một lần ghi DB thất bại giữ buffer để retry trong tiến trình đang chạy. Tắt backend bình thường sẽ lưu mọi cuộc họp đang mở; nếu tiến trình bị crash hoặc bị kill thì có thể mất các câu chưa ghi, thường dưới 10 câu (`app.buffer.flush-threshold`). Cuộc họp bị ngắt như vậy được đóng ở lần khởi động sau và vẫn hiện trong lịch sử. Vì bước này đóng mọi cuộc họp còn mở, không chạy hai backend trên cùng một database. Dữ liệu đã ghi được giữ trong volume PostgreSQL.
-
-Chưa có TTS, đăng nhập hay nhận ra từng người nói; chỉ phân biệt được hai phía của cuộc họp online trên ứng dụng desktop. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Micro không hoạt động | Cho phép dùng micro trong trình duyệt, hoặc trong Windows Settings > Privacy & security > Microphone |
+| Báo chưa có API key | Mở **Cài đặt**, chọn dịch vụ AI và dán key; hoặc đặt biến môi trường của Windows rồi mở lại ứng dụng |
+| Báo không tìm thấy hoặc không bật được Docker | Cài hoặc mở Docker Desktop rồi bấm **Thử lại** |
+| Cổng của backend đang bị dùng | Đổi địa chỉ trong **Cài đặt**, ví dụ `localhost:8090` |
+| Backend dừng khi khởi động | Xem `%LOCALAPPDATA%\app.lingualive.desktop\backend.log`; file được ghi mới mỗi lần khởi động |
+| Báo vượt hạn mức | Chờ một lúc, hoặc tăng khoảng chờ trong **Cài đặt** |
+| Lịch sử cũ không hiện trong bản desktop | Ứng dụng dùng chung dữ liệu với `docker compose up -d` chạy từ thư mục tên `realtime-translating`. Nếu trước đây chạy từ thư mục tên khác, hãy bật database cũ trước khi mở ứng dụng |
+| Muốn dùng PostgreSQL riêng với bản desktop | Đặt `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` trong biến môi trường của Windows; ứng dụng sẽ không đụng tới Docker |
