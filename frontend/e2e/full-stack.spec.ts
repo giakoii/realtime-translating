@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 const backendUrl = process.env.E2E_BACKEND_WS_URL
 const verifyUrl = process.env.E2E_VERIFY_URL
 
-test('speech reaches the backend, produces subtitles and summary, then persists on end', async ({ page }) => {
+test('a meeting is translated, marked, summarised, saved, and can be asked about', async ({ page }) => {
   test.setTimeout(120_000)
   test.skip(!backendUrl || !verifyUrl, 'Set E2E_BACKEND_WS_URL and E2E_VERIFY_URL after starting FullStackTestServer.')
   const vadAssets = new Set<string>()
@@ -24,6 +24,12 @@ test('speech reaches the backend, produces subtitles and summary, then persists 
   expect(vadAssets.has('/vad/silero_vad.onnx')).toBe(true)
 
   const sessionId = await page.locator('.status code').innerText()
+  await page.keyboard.press('Control+Alt+KeyM')
+  await expect(page.locator('.subtitle.important')).toHaveCount(1)
+  await page.getByLabel('Ý bạn muốn nói').fill('Để tôi kiểm tra lại')
+  await page.getByRole('button', { name: 'Gợi ý tiếng Nhật' }).click()
+  await expect(page.getByText('Kakunin itashimasu.')).toBeVisible()
+
   await page.getByRole('button', { name: 'Tóm tắt ngay' }).click()
   await expect(page.getByText('Tóm tắt đã sẵn sàng.')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('heading', { name: 'Cuộc họp kiểm thử', exact: true })).toBeVisible({ timeout: 30_000 })
@@ -40,4 +46,12 @@ test('speech reaches the backend, produces subtitles and summary, then persists 
   expect(result.title).toBe('Cuộc họp kiểm thử')
   expect(result.endedAt).toBeTruthy()
   expect(result.messagesOrdered).toBe(true)
+
+  await page.locator('.history-list button').first().click()
+  await page.getByLabel(/Chỉ hiện câu đã đánh dấu/).check()
+  await expect(page.locator('.history-line')).toHaveCount(1)
+  await page.getByLabel('Câu hỏi về cuộc họp').fill('Hạn chốt là khi nào?')
+  await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+  await expect(page.getByText('Câu trả lời kiểm thử')).toBeVisible()
+  await expect(page.locator('.meeting-questions blockquote')).toHaveCount(1)
 })
