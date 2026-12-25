@@ -41,7 +41,7 @@ export function DesktopControls({ state, lines }: { state: SessionState; lines: 
         {status?.locked ? 'Mở khoá' : 'Khoá (chuột xuyên qua)'}
       </button>
       <span className="desktop-hint">
-        {status && !status.shortcuts ? 'Phím tắt đang bị chương trình khác dùng.' : 'Ctrl+Alt+S ẩn/hiện · Ctrl+Alt+L khoá'}
+        {status && !status.shortcuts ? 'Phím tắt đang bị chương trình khác dùng.' : 'Ctrl+Alt+S ẩn/hiện · Ctrl+Alt+L khoá · Ctrl+Alt+M đánh dấu câu'}
       </span>
       {error && <span role="alert">{error}</span>}
     </div>

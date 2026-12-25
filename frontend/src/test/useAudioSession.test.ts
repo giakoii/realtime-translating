@@ -254,6 +254,18 @@ describe('useAudioSession meeting audio', () => {
     expect(result.current.state).toBe('live')
   })
 
+  it('marks a sentence at once and takes it back when the server could not', async () => {
+    const { result } = await live('')
+    const receive = (frame: object) => act(() => FakeWebSocket.last.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent))
+    receive({ type: 'TRANSLATION', sessionId: result.current.sessionId, sequenceNumber: 4, originalText: 'はい', translatedText: 'Vâng', sourceLang: 'ja', targetLang: 'vi', timestamp: '2026-01-01T00:00:00Z' })
+    act(() => result.current.markImportant(4, true))
+    expect(result.current.lines[0]!.important).toBe(true)
+    expect(JSON.parse(FakeWebSocket.last.sent[FakeWebSocket.last.sent.length - 1]!)).toEqual({ type: 'MARK_IMPORTANT', sessionId: result.current.sessionId, sequenceNumber: 4, important: true })
+    receive({ type: 'ERROR', code: 'MARK_FAILED', message: '', retryable: true, sequenceNumber: 4 })
+    expect(result.current.lines[0]!.important).toBe(false)
+    expect(result.current.error).toContain('Không đánh dấu được')
+  })
+
   it('goes on with the microphone when the meeting audio fails', async () => {
     systemMock.failWith = 'in use'
     const { result } = await live('default')

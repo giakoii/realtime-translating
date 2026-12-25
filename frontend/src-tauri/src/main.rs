@@ -11,6 +11,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 const OVERLAY: &str = "overlay";
 const STATUS_EVENT: &str = "overlay-status";
+const MARK_EVENT: &str = "mark-important";
 /// Space left under the subtitle window, in logical pixels.
 const BOTTOM_MARGIN: f64 = 24.0;
 
@@ -96,6 +97,7 @@ fn main() {
     // Ctrl+Alt, because Alt+Shift and Ctrl+Shift switch keyboard layouts on Windows.
     let toggle_visible = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyS);
     let toggle_locked = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyL);
+    let mark = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyM);
 
     tauri::Builder::default()
         .manage(SharedStatus::default())
@@ -105,6 +107,12 @@ fn main() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
                     if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if *shortcut == mark {
+                        if let Err(error) = app.emit(MARK_EVENT, ()) {
+                            eprintln!("Shortcut failed: {error}");
+                        }
                         return;
                     }
                     let change = if *shortcut == toggle_visible {
@@ -135,7 +143,7 @@ fn main() {
         .setup(move |app| {
             // Another program may hold a shortcut; the buttons still work, so keep going.
             let mut shortcuts = true;
-            for shortcut in [toggle_visible, toggle_locked] {
+            for shortcut in [toggle_visible, toggle_locked, mark] {
                 if let Err(error) = app.global_shortcut().register(shortcut) {
                     eprintln!("Could not register a shortcut: {error}");
                     shortcuts = false;

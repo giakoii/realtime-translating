@@ -5,6 +5,7 @@ export const speakerLabel = (speaker?: Speaker | null) => speaker ? { me: 'Bạn
 export type ClientFrame =
   | { type: 'AUDIO_CHUNK'; sessionId: string; data: string; sampleRate: 16000; sequenceNumber: number; capturedAt: string; speaker?: Speaker }
   | { type: 'MANUAL_SUMMARY'; sessionId: string }
+  | { type: 'MARK_IMPORTANT'; sessionId: string; sequenceNumber: number; important: boolean }
   | { type: 'CLOSE_SESSION'; sessionId: string }
 
 export type ActionItem = { who: string | null; what: string; deadline: string | null }

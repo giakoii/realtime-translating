@@ -9,7 +9,7 @@ import { getSettings, wsUrl } from '../lib/settings'
 import { useVad } from './useVad'
 
 export type SessionState = 'idle' | 'connecting' | 'live' | 'paused' | 'closing' | 'closed' | 'error'
-export type Subtitle = Extract<ServerFrame, { type: 'TRANSLATION' }>
+export type Subtitle = Extract<ServerFrame, { type: 'TRANSLATION' }> & { important?: boolean }
 const batchMaxSeconds = setting(import.meta.env.VITE_BATCH_MAX_SECONDS, 20, 3, 28) // The server accepts at most 30 s.
 // The last batch is still being transcribed, and may be waiting out a rate limit, when the session ends.
 const CLOSE_TIMEOUT_MS = 30_000
@@ -130,6 +130,10 @@ export function useAudioSession() {
       setError({ message, temporary: !fatal })
       // The summary panel is waiting for an answer only when a summary was what failed.
       if (frame.code === 'SUMMARY_FAILED') setNotice(message)
+      if (frame.code === 'MARK_FAILED') {
+        setLines((current) => current.map((line) => line.sessionId === session.current && line.sequenceNumber === frame.sequenceNumber
+          ? { ...line, important: !line.important } : line))
+      }
       if (fatal) {
         intentional.current = true
         live.current = false
@@ -315,6 +319,13 @@ export function useAudioSession() {
     paused.current = false
     goLive()
   }, [goLive, resumeMic, resumeSystem, selectedDeviceId, startMic])
+  /** Shown at once; the server answers only when it could not keep the mark. */
+  const markImportant = useCallback((sequenceNumber: number, important: boolean) => {
+    if (closeRequested.current || socket.current?.readyState !== WebSocket.OPEN) return
+    socket.current.send({ type: 'MARK_IMPORTANT', sessionId: session.current, sequenceNumber, important })
+    setLines((current) => current.map((line) => line.sessionId === session.current && line.sequenceNumber === sequenceNumber
+      ? { ...line, important } : line))
+  }, [])
   const requestSummary = useCallback(() => {
     if (socket.current?.readyState === WebSocket.OPEN) {
       flushAudio()
@@ -394,6 +405,7 @@ export function useAudioSession() {
     start,
     pause,
     resume,
+    markImportant,
     requestSummary,
     end,
   }

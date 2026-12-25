@@ -60,7 +60,7 @@ npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\
 
 Lần biên dịch đầu mất vài phút. Địa chỉ backend mặc định lấy từ `VITE_WS_URL` lúc build; đổi địa chỉ khác trong mục "Cài đặt" của ứng dụng.
 
-Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. Đóng cửa sổ chính sẽ thoát ứng dụng.
+Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. `Ctrl+Alt+M` đánh dấu câu mới nhất là quan trọng. Đóng cửa sổ chính sẽ thoát ứng dụng.
 
 ### Dịch cuộc họp online
 
@@ -165,6 +165,10 @@ Mục "Từ điển thuật ngữ" lưu tối đa 100 cặp Nhật ↔ Việt ch
 ## Gợi ý câu trả lời
 
 Dưới phần phụ đề, gõ ý muốn nói bằng tiếng Việt để nhận vài câu tiếng Nhật, từ trang trọng đến thông thường, kèm cách đọc romaji. Trong khi họp, 10 câu gần nhất được gửi kèm làm ngữ cảnh; từ điển thuật ngữ cũng được áp dụng. Mỗi lần bấm là một lượt gọi AI, dùng model của phần tóm tắt. AI có thể diễn đạt sai ý, nên kiểm tra lại các câu quan trọng trước khi nói.
+
+## Đánh dấu câu quan trọng
+
+Bấm ☆ ở câu cần nhớ, hoặc nhấn `Ctrl+Alt+M` để đánh dấu câu mới nhất. Trên ứng dụng desktop, phím này dùng được cả khi đang ở cửa sổ khác như Teams; trên trình duyệt thì trang phải đang được chọn. Câu đã đánh dấu có dấu ★ trong phụ đề, lịch sử và file xuất, được ưu tiên khi tóm tắt, và lịch sử có ô lọc riêng. Chỉ đánh dấu hoặc bỏ dấu được trong khi phiên còn chạy.
 
 ## Lịch sử cuộc họp
 

@@ -4,6 +4,7 @@ import type { SessionState, Subtitle } from '../hooks/useAudioSession'
 export const CONTENT_EVENT = 'overlay-content'
 export const READY_EVENT = 'overlay-ready'
 export const STATUS_EVENT = 'overlay-status'
+export const MARK_EVENT = 'mark-important'
 export const OVERLAY_LINES = 3
 
 export type OverlayContent = { state: SessionState; lines: Subtitle[] }

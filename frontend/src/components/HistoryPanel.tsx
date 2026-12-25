@@ -5,7 +5,7 @@ import { apiUrl } from '../lib/apiUrl'
 
 type Meeting = { sessionId: string; title: string | null; startedAt: string; totalMessages: number; transcriptExpired: boolean }
 type Page = { items: Meeting[]; hasNext: boolean }
-type Line = { sequenceNumber: number; originalText: string; translatedText: string; sourceLang: string; targetLang: string; spokenAt: string; speaker?: Speaker | null }
+type Line = { sequenceNumber: number; originalText: string; translatedText: string; sourceLang: string; targetLang: string; spokenAt: string; speaker?: Speaker | null; important?: boolean }
 type Summary = { content: string; actionItems: string | null; generatedAt: string }
 type ActionItem = { who: string | null; what: string; deadline: string | null }
 type Detail = { meeting: Meeting; transcript: Line[]; summaries: Summary[] }
@@ -27,7 +27,7 @@ function actionItems(summary: Summary): ActionItem[] {
 }
 
 function documentText(detail: Detail, markdown: boolean): string {
-  const lines = detail.transcript.map(line => `[${new Date(line.spokenAt).toLocaleTimeString()}] ${line.speaker ? `${speakerLabel(line.speaker)} · ` : ''}${line.sourceLang.toUpperCase()} → ${line.targetLang.toUpperCase()}\n${line.originalText}\n${line.translatedText}`).join('\n\n')
+  const lines = detail.transcript.map(line => `[${new Date(line.spokenAt).toLocaleTimeString()}] ${line.important ? '★ ' : ''}${line.speaker ? `${speakerLabel(line.speaker)} · ` : ''}${line.sourceLang.toUpperCase()} → ${line.targetLang.toUpperCase()}\n${line.originalText}\n${line.translatedText}`).join('\n\n')
   const summaries = detail.summaries.map(summary => [summary.content, ...actionItems(summary).map(item => `- ${item.what}${item.who ? ` — ${item.who}` : ''}${item.deadline ? ` (${item.deadline})` : ''}`)].join('\n')).join('\n\n')
   return `${markdown ? '# ' : ''}${detail.meeting.title || 'Cuộc họp'}\n${new Date(detail.meeting.startedAt).toLocaleString()}\n\n${markdown ? '## ' : ''}Nội dung\n\n${lines}\n\n${markdown ? '## ' : ''}Tóm tắt\n\n${summaries}\n`
 }
@@ -48,6 +48,7 @@ export const HistoryPanel = memo(function HistoryPanel({ refreshKey }: { refresh
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [importantOnly, setImportantOnly] = useState(false)
   const latestOpen = useRef(0)
 
   useEffect(() => {
@@ -70,7 +71,10 @@ export const HistoryPanel = memo(function HistoryPanel({ refreshKey }: { refresh
         getJson<Summary[]>(`/api/sessions/${id}/summaries`),
       ])
       // The user may have opened another meeting while this one was loading.
-      if (request === latestOpen.current) setDetail({ meeting, transcript, summaries })
+      if (request === latestOpen.current) {
+        setImportantOnly(false)
+        setDetail({ meeting, transcript, summaries })
+      }
     } catch {
       if (request === latestOpen.current) setError('Không thể tải nội dung cuộc họp.')
     }
@@ -103,8 +107,9 @@ export const HistoryPanel = memo(function HistoryPanel({ refreshKey }: { refresh
       <div className="history-print">
         <h3>{detail.meeting.title || 'Cuộc họp'}</h3>
         {detail.meeting.transcriptExpired && <p>Một phần hoặc toàn bộ transcript đã hết thời hạn lưu 90 ngày.</p>}
-        {detail.transcript.map(line => <article key={line.sequenceNumber} className="history-line">
-          <small>{new Date(line.spokenAt).toLocaleTimeString()} · {line.speaker && `${speakerLabel(line.speaker)} · `}{line.sourceLang.toUpperCase()} → {line.targetLang.toUpperCase()}</small>
+        {detail.transcript.some(line => line.important) && <label className="history-filter"><input type="checkbox" checked={importantOnly} onChange={event => setImportantOnly(event.target.checked)} /> Chỉ hiện câu đã đánh dấu ★</label>}
+        {detail.transcript.filter(line => line.important || !importantOnly).map(line => <article key={line.sequenceNumber} className="history-line">
+          <small>{line.important && '★ '}{new Date(line.spokenAt).toLocaleTimeString()} · {line.speaker && `${speakerLabel(line.speaker)} · `}{line.sourceLang.toUpperCase()} → {line.targetLang.toUpperCase()}</small>
           <p>{line.originalText}</p><p>{line.translatedText}</p>
         </article>)}
         {detail.summaries.map((summary, i) => <div key={`${summary.generatedAt}-${i}`}><h3>Tóm tắt</h3><ReactMarkdown>{summary.content}</ReactMarkdown>{actionItems(summary).length > 0 && <ul>{actionItems(summary).map((item, index) => <li key={index}>{item.what}{item.who && ` — ${item.who}`}{item.deadline && ` (${item.deadline})`}</li>)}</ul>}</div>)}

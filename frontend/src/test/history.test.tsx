@@ -20,6 +20,19 @@ test('loads a meeting transcript and summary with action items', async () => {
   await waitFor(() => expect(screen.getByText('Họp')).toBeInTheDocument())
 })
 
+test('can show only the marked sentences', async () => {
+  const meeting = { sessionId: 'marked', title: 'Có đánh dấu', startedAt: '2026-01-01T00:00:00Z', totalMessages: 2 }
+  const line = { translatedText: 'dịch', sourceLang: 'ja', targetLang: 'vi', spokenAt: meeting.startedAt }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes('/transcript')
+    ? [{ ...line, sequenceNumber: 1, originalText: '普通', important: false }, { ...line, sequenceNumber: 2, originalText: '重要', important: true }]
+    : url.includes('/summaries') ? [] : { items: [meeting], hasNext: false } })))
+  render(<HistoryPanel />)
+  fireEvent.click(await screen.findByText('Có đánh dấu'))
+  fireEvent.click(await screen.findByLabelText(/Chỉ hiện câu đã đánh dấu/))
+  expect(screen.getByText('重要')).toBeInTheDocument()
+  expect(screen.queryByText('普通')).not.toBeInTheDocument()
+})
+
 test('reloads the list when the refresh key changes and drops an old error', async () => {
   let items: object[] = []
   let failing = true

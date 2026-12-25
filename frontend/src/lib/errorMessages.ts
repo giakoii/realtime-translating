@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   BACKPRESSURE: 'Máy chủ đang xử lý không kịp, câu vừa rồi đã bị bỏ qua.',
   INTERNAL: 'Máy chủ gặp lỗi khi xử lý câu vừa rồi.',
   SUMMARY_FAILED: 'Không tạo được tóm tắt. Hãy thử lại.',
+  MARK_FAILED: 'Không đánh dấu được câu này. Hãy thử lại.',
   SESSION_BUSY: 'Phiên này đang được dùng ở kết nối khác.',
   SESSION_ENDED: 'Phiên này đã kết thúc.',
 }

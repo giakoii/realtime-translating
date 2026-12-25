@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAudioSession } from './hooks/useAudioSession'
+import { useMarkShortcut } from './hooks/useMarkShortcut'
 import { Controls } from './components/Controls'
 import { MicMonitor } from './components/MicMonitor'
 import { StatusBar } from './components/StatusBar'
@@ -20,6 +21,8 @@ export default function App() {
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [dataVersion, setDataVersion] = useState(0)
   const reload = () => setDataVersion(version => version + 1)
+  const newest = s.lines[s.lines.length - 1]
+  useMarkShortcut(() => { if (newest && newest.sessionId === s.sessionId) s.markImportant(newest.sequenceNumber, true) })
   const inSession = !['idle', 'closed', 'error'].includes(s.state)
   return (
     <main className="shell">
@@ -45,7 +48,7 @@ export default function App() {
           <MicMonitor devices={s.devices} selectedDeviceId={s.selectedDeviceId} onSelectDevice={s.selectDevice} state={s.state} micLevel={s.micLevel} isSpeaking={s.isSpeaking} />
           <SystemAudioMonitor {...s.systemAudio} state={s.state} />
           {(s.error || s.micError) && <div className="error-banner" role="alert">{s.error || s.micError}</div>}
-          <SubtitleList lines={s.lines} />
+          <SubtitleList lines={s.lines} sessionId={s.connected && s.state !== 'closing' ? s.sessionId : ''} onMark={s.markImportant} />
           <Controls state={s.state} onStart={s.start} onPause={s.pause} onResume={s.resume} onSummary={s.requestSummary} onEnd={s.end} />
           <ReplyPanel sessionId={s.sessionId} />
           <p className="privacy">◈ Âm thanh được xử lý trực tiếp cho phiên này.</p>
