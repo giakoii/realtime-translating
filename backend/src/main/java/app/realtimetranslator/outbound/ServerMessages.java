@@ -12,7 +12,8 @@ public final class ServerMessages {
     public record Error(String type, String code, String message, boolean retryable, Long sequenceNumber) {}
     public record Translation(String type, String sessionId, long sequenceNumber,
                               String originalText, String translatedText, String sourceLang,
-                              String targetLang, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant timestamp) {}
+                              String targetLang, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant timestamp,
+                              String speaker) {}
     public record SummaryBody(String rawContent, List<ActionItem> actionItems) {}
     public record Summary(String type, String sessionId, String triggerType, int messagesCount,
                           @JsonFormat(shape = JsonFormat.Shape.STRING) Instant generatedAt, SummaryBody summary) {}

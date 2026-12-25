@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { DesktopControls } from '../desktop/DesktopControls'
 import { Overlay } from '../desktop/Overlay'
+import { SystemAudioMonitor } from '../desktop/SystemAudioMonitor'
 import { apiUrl } from '../lib/apiUrl'
 
 const shell = vi.hoisted(() => ({
@@ -75,6 +76,20 @@ test('hides its buttons while locked and can hide the original text', async () =
   expect(JSON.parse(localStorage.getItem('lingualive.overlay')!)).toMatchObject({ showOriginal: false })
   await send('overlay-status', { visible: true, locked: true, shortcuts: true })
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})
+
+test('offers the meeting audio only in the desktop app, with a warning once it is on', () => {
+  const onSelectDevice = vi.fn()
+  const bar = (selectedDeviceId: string) => <SystemAudioMonitor devices={[{ deviceId: 'id-1', label: 'Headset' }]} selectedDeviceId={selectedDeviceId} onSelectDevice={onSelectDevice} state="live" level={0} isSpeaking={false} />
+  const { rerender, container } = render(bar(''))
+  expect(screen.queryByText(/báo trước cho người tham gia/)).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Thiết bị phát âm thanh cuộc họp'), { target: { value: 'id-1' } })
+  expect(onSelectDevice).toHaveBeenCalledWith('id-1')
+  rerender(bar('id-1'))
+  expect(screen.getByText(/báo trước cho người tham gia/)).toBeInTheDocument()
+  vi.unstubAllGlobals()
+  rerender(bar(''))
+  expect(container).toBeEmptyDOMElement()
 })
 
 test('calls the backend directly only from the installed app', () => {

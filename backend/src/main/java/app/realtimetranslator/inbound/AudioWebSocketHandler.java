@@ -33,6 +33,7 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
     private static final Set<String> TYPES = Set.of("AUDIO_CHUNK", "MANUAL_SUMMARY", "CLOSE_SESSION");
     private static final String BOUND_ID = "sessionId";
     private static final String LAST_SEQUENCE = "lastSequenceNumber";
+    private static final Set<String> SPEAKERS = Set.of("me", "others");
     private static final String CLOSING = "closeRequested";
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -108,6 +109,10 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
             error(socket, "INVALID_AUDIO", "Audio requires a valid sequence, sample rate and PCM data.", false, dto.sequenceNumber());
             return;
         }
+        if (dto.speaker() != null && !SPEAKERS.contains(dto.speaker())) {
+            error(socket, "INVALID_AUDIO", "The speaker must be \"me\" or \"others\".", false, dto.sequenceNumber());
+            return;
+        }
         byte[] audio;
         try {
             audio = Base64.getDecoder().decode(dto.data());
@@ -144,7 +149,8 @@ public class AudioWebSocketHandler extends TextWebSocketHandler {
         }
         // Submission is synchronous; rejection leaves the sequence retryable.
         eventPublisher.publishEvent(new AudioChunkReceived(this, dto.sessionId(), audio, dto.sampleRate(),
-                dto.sequenceNumber(), socket, dto.capturedAt() == null ? clock.instant() : dto.capturedAt()));
+                dto.sequenceNumber(), socket, dto.capturedAt() == null ? clock.instant() : dto.capturedAt(),
+                dto.speaker()));
         socket.getAttributes().put(LAST_SEQUENCE, dto.sequenceNumber());
         registry.send(socket, ServerMessages.ack(dto.sequenceNumber(), false));
     }

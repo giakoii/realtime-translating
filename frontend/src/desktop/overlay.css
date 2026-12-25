@@ -17,3 +17,5 @@ body{font-family:"Segoe UI","Yu Gothic UI",Meiryo,system-ui,sans-serif;user-sele
 .overlay:hover .toolbar,.toolbar:focus-within{opacity:1}
 .toolbar button{min-width:30px;padding:3px 7px;border:0;border-radius:5px;background:rgba(0,0,0,.7);color:#fff;font:12px "Segoe UI",system-ui,sans-serif;cursor:pointer}
 .toolbar button[aria-pressed="true"]{background:#3f7a5c}
+.speaker{font-size:.55em;font-weight:600;color:#ffd58a}
+.speaker.me{color:#a9dcc0}

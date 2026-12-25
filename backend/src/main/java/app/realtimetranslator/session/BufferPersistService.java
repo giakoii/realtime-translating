@@ -180,6 +180,7 @@ public class BufferPersistService {
         entity.setSourceLang(entry.sourceLang());
         entity.setTargetLang(entry.targetLang());
         entity.setSpokenAt(entry.timestamp());
+        entity.setSpeaker(entry.speaker());
         return entity;
     }
 }

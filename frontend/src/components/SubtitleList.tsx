@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef } from 'react'
+import { speakerLabel } from '../contract'
 import type { Subtitle } from '../hooks/useAudioSession'
 
 export const SubtitleList = memo(function SubtitleList({ lines }: { lines: Subtitle[] }) {
@@ -16,7 +17,7 @@ export const SubtitleList = memo(function SubtitleList({ lines }: { lines: Subti
     <div ref={containerRef} className="subtitles" aria-live="polite">
       {lines.map((line, i) => (
         <article key={`${line.sequenceNumber}-${i}`} className={`subtitle ${i === lines.length - 1 ? 'newest' : ''}`}>
-          <div className="line-meta"><span>{line.sourceLang.toUpperCase()} → {line.targetLang.toUpperCase()}</span><time>{new Date(line.timestamp).toLocaleTimeString()}</time></div>
+          <div className="line-meta"><span>{line.speaker && <strong className={`speaker ${line.speaker}`}>{speakerLabel(line.speaker)}</strong>}{line.sourceLang.toUpperCase()} → {line.targetLang.toUpperCase()}</span><time>{new Date(line.timestamp).toLocaleTimeString()}</time></div>
           <p>{line.originalText}</p>
           <p className="translated">{line.translatedText || 'Chưa có bản dịch cho câu này.'}</p>
         </article>

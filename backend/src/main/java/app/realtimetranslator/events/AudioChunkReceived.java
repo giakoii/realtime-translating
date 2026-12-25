@@ -16,19 +16,12 @@ public class AudioChunkReceived extends ApplicationEvent {
     private final long sequenceNumber;
     private final WebSocketSession webSocketSession;
     private final Instant capturedAt;
-
-    public AudioChunkReceived(Object source,
-                              String sessionId,
-                              byte[] audioBytes,
-                              int sampleRate,
-                              long sequenceNumber,
-                              WebSocketSession webSocketSession) {
-        this(source, sessionId, audioBytes, sampleRate, sequenceNumber, webSocketSession, Instant.now());
-    }
+    private final String speaker;
 
     public AudioChunkReceived(Object source, String sessionId, byte[] audioBytes,
                               int sampleRate, long sequenceNumber,
-                              WebSocketSession webSocketSession, Instant capturedAt) {
+                              WebSocketSession webSocketSession, Instant capturedAt,
+                              String speaker) {
         super(source);
         this.sessionId = sessionId;
         this.audioBytes = audioBytes;
@@ -36,6 +29,7 @@ public class AudioChunkReceived extends ApplicationEvent {
         this.sequenceNumber = sequenceNumber;
         this.webSocketSession = webSocketSession;
         this.capturedAt = capturedAt;
+        this.speaker = speaker;
     }
 
     public String getSessionId() { return sessionId; }
@@ -44,4 +38,5 @@ public class AudioChunkReceived extends ApplicationEvent {
     public long getSequenceNumber() { return sequenceNumber; }
     public WebSocketSession getWebSocketSession() { return webSocketSession; }
     public Instant getCapturedAt() { return capturedAt; }
+    public String getSpeaker() { return speaker; }
 }

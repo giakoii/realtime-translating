@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ActionItem, ServerFrame } from '../contract'
+import type { ActionItem, ServerFrame, Speaker } from '../contract'
+import { useSystemAudio } from '../desktop/useSystemAudio'
 import { audioFrame } from '../lib/audio'
 import { AudioBatcher, SAMPLE_RATE, setting } from '../lib/audioBatcher'
 import { errorMessage } from '../lib/errorMessages'
@@ -14,6 +15,8 @@ const batchMaxSeconds = setting(import.meta.env.VITE_BATCH_MAX_SECONDS, 20, 3, 2
 // The last batch is still being transcribed, and may be waiting out a rate limit, when the session ends.
 const CLOSE_TIMEOUT_MS = 30_000
 const ERROR_VISIBLE_MS = 8_000
+/** The choice in the meeting audio list that follows the Windows default device; '' is off. */
+export const DEFAULT_SYSTEM_DEVICE = 'default'
 const FATAL_ERRORS = ['SESSION_ENDED', 'SESSION_BUSY']
 
 function newSessionId(): string {
@@ -33,6 +36,7 @@ export function useAudioSession() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState<{ message: string; temporary: boolean } | null>(null)
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
+  const [systemDeviceId, setSystemDeviceId] = useState('')
 
   const socket = useRef<SessionSocket | null>(null)
   const session = useRef('')
@@ -44,29 +48,69 @@ export function useAudioSession() {
   const closeRequested = useRef(false)
   const live = useRef(false)
   const micReady = useRef(false)
+  const systemReady = useRef(false)
   const socketReady = useRef(false)
   const paused = useRef(false)
   const generation = useRef(0)
 
-  const [batcher] = useState(() => new AudioBatcher({
-    pauseMs: batchPauseMs,
-    maxSeconds: batchMaxSeconds,
-    emit: (audio, capturedAt) => {
-      if (socket.current?.readyState !== WebSocket.OPEN) return
-      socket.current.send(audioFrame(session.current, sequence.current++, audio, new Date(capturedAt).toISOString()))
+  // Each side is batched on its own, so people talking at the same time stay apart.
+  const [{ micBatcher, systemBatcher }] = useState(() => {
+    const createBatcher = (speaker: Speaker) => new AudioBatcher({
+      pauseMs: batchPauseMs,
+      maxSeconds: batchMaxSeconds,
+      emit: (audio, capturedAt) => {
+        if (socket.current?.readyState !== WebSocket.OPEN) return
+        // With only a microphone in the room, anyone may be speaking.
+        const known = speaker === 'others' || systemReady.current ? speaker : undefined
+        socket.current.send(audioFrame(session.current, sequence.current++, audio, new Date(capturedAt).toISOString(), known))
+      },
+    })
+    return { micBatcher: createBatcher('me'), systemBatcher: createBatcher('others') }
+  })
+  const speechHandlers = (batcher: AudioBatcher) => ({
+    onSpeechEnd: (audio: Float32Array) => {
+      if (live.current) batcher.add(audio, Date.now() - (audio.length / SAMPLE_RATE) * 1000)
     },
-  }))
-  const onSpeechEnd = useCallback((audio: Float32Array) => {
-    if (live.current) batcher.add(audio, Date.now() - (audio.length / SAMPLE_RATE) * 1000)
-  }, [batcher])
-  const onSpeechActivity = useCallback((speaking: boolean) => {
-    if (speaking) batcher.speechStarted()
-    else batcher.speechStopped()
-  }, [batcher])
-  const mic = useVad(onSpeechEnd, onSpeechActivity, batchMaxSeconds + 1) // Longer than a batch, so the batcher picks a quiet place to cut.
-  const stopMic = mic.stop
-  const pauseMic = mic.pause
-  const resumeMic = mic.resume
+    onSpeechActivity: (speaking: boolean) => {
+      if (speaking) batcher.speechStarted()
+      else batcher.speechStopped()
+    },
+  })
+  const maxSpeechSeconds = batchMaxSeconds + 1 // Longer than a batch, so the batcher picks a quiet place to cut.
+  const { onSpeechEnd, onSpeechActivity } = speechHandlers(micBatcher)
+  const mic = useVad(onSpeechEnd, onSpeechActivity, maxSpeechSeconds)
+  const system = useSystemAudio({
+    ...speechHandlers(systemBatcher),
+    onLost: () => {
+      systemReady.current = false
+      setSystemDeviceId('')
+      setError({ message: 'Đã mất thiết bị phát nên không còn dịch âm thanh cuộc họp. Hãy chọn lại thiết bị.', temporary: false })
+      if (live.current && !micReady.current) showPaused()
+    },
+  }, maxSpeechSeconds)
+  const { start: startMicrophone, stop: stopMic, pause: pauseMic, resume: resumeMic } = mic
+  const { start: startSystemAudio, stop: stopSystem, pause: pauseSystem, resume: resumeSystem } = system
+
+  const showPaused = useCallback(() => {
+    paused.current = true
+    live.current = false
+    setState('paused')
+  }, [])
+  /** Hands over the speech in progress to the batchers. */
+  const stopAudio = useCallback(() => {
+    stopMic()
+    stopSystem()
+    micReady.current = false
+    systemReady.current = false
+  }, [stopMic, stopSystem])
+  const flushAudio = useCallback(() => {
+    micBatcher.flush()
+    systemBatcher.flush()
+  }, [micBatcher, systemBatcher])
+  const clearAudio = useCallback(() => {
+    micBatcher.clear()
+    systemBatcher.clear()
+  }, [micBatcher, systemBatcher])
 
   const onMessage = useCallback((frame: ServerFrame) => {
     if (frame.type === 'TRANSLATION') setLines((current) => [...current, frame].slice(-80))
@@ -90,9 +134,8 @@ export function useAudioSession() {
       if (fatal) {
         intentional.current = true
         live.current = false
-        micReady.current = false
-        batcher.clear()
-        stopMic()
+        stopAudio()
+        clearAudio()
         setState('error')
         socket.current?.close()
       }
@@ -102,22 +145,28 @@ export function useAudioSession() {
       if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current)
       closeTimer.current = undefined
       live.current = false
-      micReady.current = false
-      batcher.clear()
-      stopMic()
+      stopAudio()
+      clearAudio()
       setState('closed')
       setNotice(frame.persisted === false
         ? `Đã kết thúc phiên (${frame.totalMessages} câu) nhưng chưa lưu được hết. Máy chủ sẽ thử lại trong ít phút, đừng tắt máy chủ.`
         : `Đã kết thúc phiên (${frame.totalMessages} câu).`)
       socket.current?.close()
     }
-  }, [batcher, stopMic])
+  }, [clearAudio, stopAudio])
+
+  /** Records once both the server and at least one source are ready. */
+  const goLive = useCallback(() => {
+    if (!socketReady.current || intentional.current || !(micReady.current || systemReady.current)) return
+    live.current = !paused.current
+    setState(paused.current ? 'paused' : 'live')
+  }, [])
 
   const connect = useCallback((reconnecting: boolean) => {
     if (retryTimer.current !== undefined) window.clearTimeout(retryTimer.current)
     retryTimer.current = undefined
     const ownGeneration = ++generation.current
-    batcher.clear()
+    clearAudio()
     session.current = newSessionId()
     setSessionId(session.current)
     sequence.current = 0
@@ -144,13 +193,8 @@ export function useAudioSession() {
           setError(null)
           setNotice('Đã kết nối lại bằng phiên mới. Phụ đề trước đó vẫn được giữ trên màn hình.')
         }
-        if (micReady.current && !paused.current) {
-          setState('live')
-          live.current = true
-        } else if (paused.current) {
-          setState('paused')
-          live.current = false
-        }
+        if (paused.current) showPaused()
+        else goLive()
       },
       onMessage: (frame) => {
         if (ownGeneration === generation.current) onMessage(frame)
@@ -171,101 +215,123 @@ export function useAudioSession() {
         }
         if (intentional.current) return
         live.current = false
-        batcher.clear()
+        clearAudio()
         setNotice('Đã mất kết nối. Đang mở phiên mới…')
         const delay = reconnectDelay(attempts.current++)
         retryTimer.current = window.setTimeout(() => connect(true), delay)
       },
     })
     socket.current = currentSocket
-  }, [batcher, onMessage])
+  }, [clearAudio, goLive, onMessage, showPaused])
+
+  /** The microphone's own message says why it failed. */
+  const startMic = useCallback(async (deviceId: string): Promise<'ready' | 'failed' | 'superseded'> => {
+    micReady.current = false
+    try {
+      if (!(await startMicrophone(deviceId || undefined))) return 'superseded'
+      micReady.current = true
+      return 'ready'
+    } catch {
+      return 'failed'
+    }
+  }, [startMicrophone])
+
+  /** A failure turns the meeting audio off; the microphone goes on without it. */
+  const startSystem = useCallback(async (deviceId: string) => {
+    systemReady.current = false
+    try {
+      if (!(await startSystemAudio(deviceId === DEFAULT_SYSTEM_DEVICE ? undefined : deviceId))) return
+      systemReady.current = true
+      if (paused.current) pauseSystem()
+    } catch (e) {
+      console.error('Cannot capture the meeting audio', e)
+      setSystemDeviceId('')
+      setError({ message: 'Không thu được âm thanh cuộc họp từ thiết bị này. Hãy chọn thiết bị khác.', temporary: false })
+    }
+  }, [pauseSystem, startSystemAudio])
 
   const start = useCallback(async () => {
     intentional.current = false
     paused.current = false
-    micReady.current = false
     socketReady.current = false
     attempts.current = 0
     setError(null)
     connect(false)
-    try {
-      if (!(await mic.start(selectedDeviceId || undefined))) return
-      micReady.current = true
-      if (socketReady.current && !intentional.current) {
-        if (paused.current) setState('paused')
-        else { setState('live'); live.current = true }
+    const systemStart = systemDeviceId ? startSystem(systemDeviceId) : undefined
+    const microphone = await startMic(selectedDeviceId)
+    if (microphone === 'superseded') return
+    if (microphone === 'failed') {
+      await systemStart
+      if (intentional.current) return
+      if (!systemReady.current) {
+        intentional.current = true
+        live.current = false
+        clearAudio()
+        generation.current++
+        socket.current?.close()
+        setConnected(false)
+        setState('error')
+        return
       }
-    } catch {
-      intentional.current = true
-      live.current = false
-      micReady.current = false
-      batcher.clear()
-      generation.current++
-      socket.current?.close()
-      setConnected(false)
-      setState('error')
     }
-  }, [batcher, connect, mic, selectedDeviceId])
+    goLive()
+  }, [clearAudio, connect, goLive, selectedDeviceId, startMic, startSystem, systemDeviceId])
 
   const selectDevice = useCallback(async (deviceId: string) => {
     setSelectedDeviceId(deviceId)
     if (state !== 'live' && state !== 'paused') return
     setError(null)
     stopMic()
-    batcher.flush()
-    micReady.current = false
-    try {
-      if (!(await mic.start(deviceId || undefined))) return
-      micReady.current = true
-      if (paused.current) {
-        pauseMic()
-        live.current = false
-      } else {
-        live.current = socketReady.current && !intentional.current
-      }
-    } catch {
-      // Nothing is being recorded: show that, and let the user pick another device or resume.
-      paused.current = true
-      live.current = false
-      setState('paused')
-    }
-  }, [batcher, mic, pauseMic, state, stopMic])
+    micBatcher.flush()
+    const microphone = await startMic(deviceId)
+    if (microphone === 'ready' && paused.current) pauseMic()
+    // Nothing is being recorded: show that, and let the user pick another device or resume.
+    if (microphone === 'failed' && !systemReady.current) showPaused()
+  }, [micBatcher, pauseMic, showPaused, startMic, state, stopMic])
+
+  const selectSystemDevice = useCallback(async (deviceId: string) => {
+    setSystemDeviceId(deviceId)
+    setError(null)
+    stopSystem()
+    systemBatcher.flush()
+    systemReady.current = false
+    if (!deviceId) {
+      if (live.current && !micReady.current) showPaused()
+    } else if (state === 'live' || state === 'paused') await startSystem(deviceId)
+  }, [showPaused, startSystem, state, stopSystem, systemBatcher])
 
   const pause = useCallback(() => {
     pauseMic() // Hands over the sentence in progress, so it must come before the flush.
-    batcher.flush()
-    paused.current = true
-    live.current = false
-    setState('paused')
-  }, [batcher, pauseMic])
+    pauseSystem()
+    flushAudio()
+    showPaused()
+  }, [flushAudio, pauseMic, pauseSystem, showPaused])
   const resume = useCallback(async () => {
     if (micReady.current) resumeMic()
     else {
-      try {
-        if (!(await mic.start(selectedDeviceId || undefined))) return
-        micReady.current = true
-      } catch {
-        return
-      }
+      const microphone = await startMic(selectedDeviceId)
+      if (microphone === 'superseded' || (microphone === 'failed' && !systemReady.current)) return
     }
+    if (systemReady.current) resumeSystem()
     paused.current = false
-    live.current = true
-    setState('live')
-  }, [mic, resumeMic, selectedDeviceId])
+    goLive()
+  }, [goLive, resumeMic, resumeSystem, selectedDeviceId, startMic])
   const requestSummary = useCallback(() => {
     if (socket.current?.readyState === WebSocket.OPEN) {
-      batcher.flush()
+      flushAudio()
       socket.current.send({ type: 'MANUAL_SUMMARY', sessionId: session.current })
       setNotice('Đang yêu cầu tóm tắt…')
     }
-  }, [batcher])
+  }, [flushAudio])
   const end = useCallback(() => {
     // Before CLOSE_SESSION, so the last words are saved.
     stopMic()
-    batcher.flush()
+    stopSystem()
+    flushAudio()
+    micReady.current = false
+    systemReady.current = false
     intentional.current = true
     live.current = false
-    micReady.current = false
     paused.current = false
     closeRequested.current = false
     setState('closing')
@@ -286,7 +352,7 @@ export function useAudioSession() {
       socket.current?.close()
       setState('closed')
     }
-  }, [batcher, stopMic])
+  }, [flushAudio, stopMic, stopSystem])
 
   useEffect(() => {
     if (!error?.temporary) return
@@ -299,9 +365,9 @@ export function useAudioSession() {
     generation.current++
     if (retryTimer.current !== undefined) window.clearTimeout(retryTimer.current)
     if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current)
-    batcher.clear()
+    clearAudio()
     socket.current?.close()
-  }, [batcher])
+  }, [clearAudio])
 
   return {
     state,
@@ -319,6 +385,13 @@ export function useAudioSession() {
     selectDevice,
     micLevel: mic.micLevel ?? 0,
     isSpeaking: mic.isSpeaking ?? false,
+    systemAudio: {
+      devices: system.devices,
+      selectedDeviceId: systemDeviceId,
+      onSelectDevice: selectSystemDevice,
+      level: system.level,
+      isSpeaking: system.isSpeaking,
+    },
     start,
     pause,
     resume,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
+import { speakerLabel } from '../contract'
 import { CONTENT_EVENT, READY_EVENT, type OverlayContent } from './messages'
 import { useOverlayStatus } from './useOverlayStatus'
 import './overlay.css'
@@ -72,6 +73,7 @@ export function Overlay() {
         {content.lines.length === 0 && <p className="hint">Phụ đề sẽ hiện ở đây · Kéo để di chuyển, kéo cạnh để đổi cỡ</p>}
         {content.lines.map((line, index) => (
           <div className={`line ${index === content.lines.length - 1 ? 'newest' : ''}`} key={`${line.sessionId}-${line.sequenceNumber}-${index}`}>
+            {line.speaker && <span className={`speaker ${line.speaker}`}>{speakerLabel(line.speaker)}</span>}
             {prefs.showOriginal && line.translatedText && <p className="original" lang={line.sourceLang}>{line.originalText}</p>}
             {line.translatedText
               ? <p className="translated" lang={line.targetLang}>{line.translatedText}</p>

@@ -6,6 +6,7 @@ import { SubtitleList } from './components/SubtitleList'
 import { HistoryPanel } from './components/HistoryPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { DesktopControls } from './desktop/DesktopControls'
+import { SystemAudioMonitor } from './desktop/SystemAudioMonitor'
 import './App.css'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
           </div>
           <StatusBar state={s.state} sessionId={s.sessionId} connected={s.connected} />
           <MicMonitor devices={s.devices} selectedDeviceId={s.selectedDeviceId} onSelectDevice={s.selectDevice} state={s.state} micLevel={s.micLevel} isSpeaking={s.isSpeaking} />
+          <SystemAudioMonitor {...s.systemAudio} state={s.state} />
           {(s.error || s.micError) && <div className="error-banner" role="alert">{s.error || s.micError}</div>}
           <SubtitleList lines={s.lines} />
           <Controls state={s.state} onStart={s.start} onPause={s.pause} onResume={s.resume} onSummary={s.requestSummary} onEnd={s.end} />

@@ -19,6 +19,7 @@ public class PipelineContext {
     private int sampleRate;
     private long sequenceNumber;
     private Instant capturedAt;
+    private String speaker;
 
     // --- Produced by SpeechStage ---
     private String originalText;

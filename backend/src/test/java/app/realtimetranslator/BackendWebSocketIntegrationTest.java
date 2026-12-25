@@ -188,9 +188,10 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
                 String running = "sess_still_running";
                 inbound.clear();
                 WebSocketSession second = connect(url, inbound);
-                for (int sequence = 0; sequence < 4; sequence++) {
-                    second.sendMessage(new TextMessage(audioFrame(running, sequence, pcm)));
-                }
+                second.sendMessage(new TextMessage(audioFrame(running, 0, pcm, "me")));
+                second.sendMessage(new TextMessage(audioFrame(running, 1, pcm, "others")));
+                second.sendMessage(new TextMessage(audioFrame(running, 2, pcm)));
+                second.sendMessage(new TextMessage(audioFrame(running, 3, pcm)));
                 awaitType(inbound, "TRANSLATION", 4, Duration.ofSeconds(20));
                 assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc(running)).isEmpty();
             } finally {
@@ -201,7 +202,12 @@ class BackendWebSocketIntegrationTest extends AbstractPostgresIntegrationTest {
         MeetingEntity meeting = meetingRepository.findBySessionId("sess_still_running").orElseThrow();
         assertThat(meeting.getEndedAt()).isNotNull();
         assertThat(meeting.getTotalMessages()).isEqualTo(4);
-        assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("sess_still_running")).hasSize(4);
+        assertThat(messageRepository.findBySessionIdOrderBySequenceNumberAsc("sess_still_running"))
+                .extracting(MessageEntity::getSpeaker).containsExactly("me", "others", null, null);
+    }
+
+    private String audioFrame(String sessionId, long sequence, byte[] pcm, String speaker) {
+        return audioFrame(sessionId, sequence, pcm).replaceFirst("}$", ",\"speaker\":\"" + speaker + "\"}");
     }
 
     private WebSocketSession connect(String url, BlockingQueue<String> inbound) throws Exception {

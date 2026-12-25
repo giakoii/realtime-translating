@@ -17,6 +17,7 @@ import java.util.UUID;
  * @param targetLang      ISO language code of translation output
  * @param timestamp       when the utterance was spoken (client-side)
  * @param sequenceNumber  monotonic order within session, used for DB ordering
+ * @param speaker         "me" or "others", or null when only the microphone was recorded
  */
 public record ScriptEntry(
     String id,
@@ -26,7 +27,8 @@ public record ScriptEntry(
     String sourceLang,
     String targetLang,
     Instant timestamp,
-    long sequenceNumber
+    long sequenceNumber,
+    String speaker
 ) {
 
     /**
@@ -39,7 +41,8 @@ public record ScriptEntry(
             String sourceLang,
             String targetLang,
             Instant timestamp,
-            long sequenceNumber
+            long sequenceNumber,
+            String speaker
     ) {
         return new ScriptEntry(
                 UUID.randomUUID().toString(),
@@ -49,7 +52,8 @@ public record ScriptEntry(
                 sourceLang,
                 targetLang,
                 timestamp,
-                sequenceNumber
+                sequenceNumber,
+                speaker
         );
     }
 }

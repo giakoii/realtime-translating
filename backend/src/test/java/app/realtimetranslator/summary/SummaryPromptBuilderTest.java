@@ -24,8 +24,18 @@ class SummaryPromptBuilderTest {
         assertTrue(transcript.contains("vi: translated-7"));
     }
 
+    @Test
+    void namesTheSideThatSpokeWhenItIsKnown() {
+        String transcript = new SummaryPromptBuilder().transcript(List.of(
+                ScriptEntry.create("s", "はい", "Vâng", "ja", "vi", Instant.EPOCH, 1, "others"),
+                ScriptEntry.create("s", "Chào", "こんにちは", "vi", "ja", Instant.EPOCH, 2, "me")));
+
+        assertTrue(transcript.contains("[1] Người khác, ja: はい"));
+        assertTrue(transcript.contains("[2] Người dùng, vi: Chào"));
+    }
+
     static ScriptEntry entry(long sequence) {
         return new ScriptEntry("id-" + sequence, "session01", "original-" + sequence,
-                "translated-" + sequence, "ja", "vi", Instant.EPOCH, sequence);
+                "translated-" + sequence, "ja", "vi", Instant.EPOCH, sequence, null);
     }
 }

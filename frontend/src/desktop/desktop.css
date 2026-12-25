@@ -4,3 +4,4 @@
 .desktop-bar button:disabled{opacity:.45;cursor:default}
 .desktop-hint{margin-left:auto;color:#7d8f85;font-size:11px}
 @media print{.desktop-bar{display:none}}
+.system-audio-hint{margin:6px 2px 0;color:#7d8f85;font-size:11px}

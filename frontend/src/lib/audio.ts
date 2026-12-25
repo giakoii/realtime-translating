@@ -1,4 +1,4 @@
-import type { ClientFrame } from '../contract'
+import type { ClientFrame, Speaker } from '../contract'
 
 export function encodePcm16Le(samples: Float32Array): Uint8Array {
   const bytes = new Uint8Array(samples.length * 2)
@@ -18,6 +18,6 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-export function audioFrame(sessionId: string, sequenceNumber: number, samples: Float32Array, capturedAt = new Date().toISOString()): ClientFrame {
-  return { type: 'AUDIO_CHUNK', sessionId, sequenceNumber, sampleRate: 16000, capturedAt, data: bytesToBase64(encodePcm16Le(samples)) }
+export function audioFrame(sessionId: string, sequenceNumber: number, samples: Float32Array, capturedAt = new Date().toISOString(), speaker?: Speaker): ClientFrame {
+  return { type: 'AUDIO_CHUNK', sessionId, sequenceNumber, sampleRate: 16000, capturedAt, speaker, data: bytesToBase64(encodePcm16Le(samples)) }
 }

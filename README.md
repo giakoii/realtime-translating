@@ -44,7 +44,17 @@ Lần biên dịch đầu mất vài phút. Địa chỉ backend (`VITE_WS_URL`)
 
 Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. Đóng cửa sổ chính sẽ thoát ứng dụng.
 
-Ứng dụng chỉ nghe micro, chưa thu âm thanh hệ thống: khi đeo tai nghe trong cuộc họp online, tiếng của người bên kia không được dịch. Nếu micro không hoạt động, kiểm tra Windows Settings > Privacy & security > Microphone và cho phép ứng dụng desktop dùng micro.
+### Dịch cuộc họp online
+
+Mục "Âm thanh cuộc họp" chọn loa hoặc tai nghe đang phát tiếng của người bên kia (Teams, Zoom, trình duyệt…). Mặc định là tắt, và phải bật lại mỗi lần mở ứng dụng. Khi bật, ứng dụng dịch riêng hai phía và ghi nhãn "Bạn" (micro) hoặc "Người khác" (âm thanh máy phát) trong phụ đề, lịch sử, file xuất và tóm tắt; nhiều người ở phía bên kia dùng chung một nhãn.
+
+- Ứng dụng phải chạy trên chính máy đang mở cuộc họp. Nếu cuộc họp mở trên máy của bạn mà ứng dụng chạy qua Remote Desktop thì không thu được.
+- Mọi âm thanh máy phát qua thiết bị đó đều được dịch, kể cả nhạc, video và tiếng thông báo, và được gửi tới Gemini hoặc Groq. Hãy báo trước cho người tham gia.
+- Nên đeo tai nghe. Khi mở loa ngoài, micro có thể thu lại tiếng loa và tạo câu trùng.
+- Hai phía được gửi riêng nên số request có thể tăng gần gấp đôi, cần lưu ý với gói Groq miễn phí.
+- Không thu được nội dung có bảo vệ bản quyền, hoặc khi chương trình khác chiếm riêng thiết bị phát.
+
+Nếu micro không hoạt động, kiểm tra Windows Settings > Privacy & security > Microphone và cho phép ứng dụng desktop dùng micro.
 
 ## Sử dụng Groq từ terminal
 
@@ -136,4 +146,4 @@ Job dọn transcript sau 90 ngày được tắt mặc định. Sau khi kiểm t
 
 Ứng dụng chạy một backend instance; transcript được giữ trong RAM suốt phiên và ghi vào DB theo batch. Mất kết nối kết thúc meeting, kết nối lại bắt đầu session mới. Một lần ghi DB thất bại giữ buffer để retry trong tiến trình đang chạy. Tắt backend bình thường sẽ lưu mọi cuộc họp đang mở; nếu tiến trình bị crash hoặc bị kill thì có thể mất các câu chưa ghi, thường dưới 10 câu (`app.buffer.flush-threshold`). Cuộc họp bị ngắt như vậy được đóng ở lần khởi động sau và vẫn hiện trong lịch sử. Vì bước này đóng mọi cuộc họp còn mở, không chạy hai backend trên cùng một database. Dữ liệu đã ghi được giữ trong volume PostgreSQL.
 
-Chưa có TTS, đăng nhập hay nhiều người nói. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.
+Chưa có TTS, đăng nhập hay nhận ra từng người nói; chỉ phân biệt được hai phía của cuộc họp online trên ứng dụng desktop. Dùng HTTPS/WSS khi triển khai ngoài localhost và cấu hình `app.websocket.allowed-origins` phù hợp. Log transcript mặc định tắt; profile `local` có SQL parameter tracing phục vụ debug nên chỉ bật với dữ liệu thử nghiệm.

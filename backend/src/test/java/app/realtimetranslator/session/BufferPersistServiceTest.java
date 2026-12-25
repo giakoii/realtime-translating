@@ -236,7 +236,7 @@ class BufferPersistServiceTest {
     private ScriptEntry entry(long seq) {
         return ScriptEntry.create(
                 SESSION_ID, "original-" + seq, "translated-" + seq,
-                "ja", "vi", Instant.now(), seq
+                "ja", "vi", Instant.now(), seq, "others"
         );
     }
 }

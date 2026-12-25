@@ -68,10 +68,10 @@ public class SessionHistoryController {
         }
     }
     public record TranscriptLine(long sequenceNumber, String originalText, String translatedText,
-                                 String sourceLang, String targetLang, Instant spokenAt) {
+                                 String sourceLang, String targetLang, Instant spokenAt, String speaker) {
         static TranscriptLine from(MessageEntity entity) {
             return new TranscriptLine(entity.getSequenceNumber(), entity.getOriginalText(), entity.getTranslatedText(),
-                    entity.getSourceLang(), entity.getTargetLang(), entity.getSpokenAt());
+                    entity.getSourceLang(), entity.getTargetLang(), entity.getSpokenAt(), entity.getSpeaker());
         }
     }
     public record Summary(String triggerType, String content, String actionItems, Instant generatedAt, int messagesCount) {

@@ -26,7 +26,7 @@ public class BufferStage implements PipelineStage {
         var entry = ScriptEntry.create(context.getSessionId(), context.getOriginalText(),
                 context.getTranslatedText() == null ? "" : context.getTranslatedText(),
                 context.getDetectedLanguage(), context.getTargetLanguage(), context.getCapturedAt(),
-                context.getSequenceNumber());
+                context.getSequenceNumber(), context.getSpeaker());
         buffer.get().add(entry);
         publisher.publishEvent(new TranslationCompleted(this, entry));
     }

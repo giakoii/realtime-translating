@@ -180,7 +180,7 @@ class SessionLifecycleServiceTest {
 
     private ScriptEntry entry() {
         return ScriptEntry.create("session-1", "original", "translated",
-                "ja", "vi", Instant.now(), 1);
+                "ja", "vi", Instant.now(), 1, null);
     }
 
     private static void await(CountDownLatch latch) {

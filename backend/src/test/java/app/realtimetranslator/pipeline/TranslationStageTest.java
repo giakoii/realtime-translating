@@ -85,6 +85,6 @@ class TranslationStageTest {
     }
 
     private ScriptEntry entry(long sequence, String text) {
-        return ScriptEntry.create("session_01", text, "translated", "ja", "vi", Instant.EPOCH, sequence);
+        return ScriptEntry.create("session_01", text, "translated", "ja", "vi", Instant.EPOCH, sequence, null);
     }
 }

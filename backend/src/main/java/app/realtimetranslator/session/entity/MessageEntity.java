@@ -50,6 +50,10 @@ public class MessageEntity {
     @Column(name = "target_lang", nullable = false, length = 8)
     private String targetLang;
 
+    // "me" or "others"; null when only the microphone was recorded.
+    @Column(name = "speaker", length = 8)
+    private String speaker;
+
     // Client-side timestamp of when the speech was detected, not DB insert time.
     @Column(name = "spoken_at", nullable = false)
     private Instant spokenAt;

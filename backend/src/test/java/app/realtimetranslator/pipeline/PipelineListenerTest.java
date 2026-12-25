@@ -117,6 +117,6 @@ class PipelineListenerTest {
 
     private AudioChunkReceived event() {
         return new AudioChunkReceived(this, "session_01", new byte[] {1, 2}, 16000, 12,
-                mock(WebSocketSession.class), Instant.parse("2026-01-02T03:04:05Z"));
+                mock(WebSocketSession.class), Instant.parse("2026-01-02T03:04:05Z"), null);
     }
 }

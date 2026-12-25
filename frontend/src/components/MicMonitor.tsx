@@ -1,8 +1,9 @@
-import type { AudioInputDevice } from '../hooks/useVad'
+import type { AudioDevice } from '../hooks/useVad'
 import type { SessionState } from '../hooks/useAudioSession'
+import { AudioSourceBar } from './AudioSourceBar'
 
 interface MicMonitorProps {
-  devices: AudioInputDevice[]
+  devices: AudioDevice[]
   selectedDeviceId: string
   onSelectDevice: (deviceId: string) => void
   state: SessionState
@@ -23,29 +24,9 @@ export function MicMonitor({ devices, selectedDeviceId, onSelectDevice, state, m
       : 'Chọn micro trước khi bắt đầu'
 
   return (
-    <div className="mic-bar">
-      <label className="mic-select-wrap">
-        <span>Micro</span>
-        <select
-          aria-label="Thiết bị micro"
-          value={selectedDeviceId}
-          onChange={(e) => onSelectDevice(e.target.value)}
-          disabled={disabled}
-        >
-          <option value="">Mặc định trình duyệt</option>
-          {devices.map((device) => (
-            <option key={device.deviceId} value={device.deviceId}>
-              {device.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="mic-meter-wrap">
-        <div className="mic-meter" role="progressbar" aria-label="Mức âm lượng micro" aria-valuenow={micLevel} aria-valuemin={0} aria-valuemax={100}>
-          <div className={`mic-meter-fill ${isSpeaking ? 'speaking' : ''}`} style={{ width: `${micLevel}%` }} />
-        </div>
-        <span className={`mic-hint ${isSpeaking ? 'speaking' : ''}`}>{statusText}</span>
-      </div>
-    </div>
+    <AudioSourceBar label="Micro" selectLabel="Thiết bị micro" value={selectedDeviceId} onChange={onSelectDevice} disabled={disabled} level={micLevel} isSpeaking={isSpeaking} status={statusText}>
+      <option value="">Mặc định trình duyệt</option>
+      {devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+    </AudioSourceBar>
   )
 }

@@ -122,7 +122,7 @@ class ScriptBufferTest {
     private ScriptEntry entry(long seq, String originalText) {
         return ScriptEntry.create(
                 "test-session", originalText, "translated-" + seq,
-                "ja", "vi", Instant.now(), seq
+                "ja", "vi", Instant.now(), seq, "others"
         );
     }
 }

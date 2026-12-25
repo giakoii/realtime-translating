@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SpeechHandlers } from '../hooks/useSpeechDetection'
 import { useAudioSession } from '../hooks/useAudioSession'
 
 const vadMock = vi.hoisted(() => ({
@@ -25,6 +26,31 @@ vi.mock('../hooks/useVad', () => ({
     const handOver = () => { const audio = vadMock.speaking; vadMock.speaking = null; if (audio) onSpeechEnd(audio) }
     const stop = () => { handOver(); vadMock.generation++ }
     return { start, pause: handOver, resume: vi.fn(), stop, error: vadMock.failWith }
+  },
+}))
+
+const systemMock = vi.hoisted(() => ({
+  handlers: null as SpeechHandlers | null,
+  failWith: '',
+  started: [] as (string | undefined)[],
+  calls: [] as string[],
+  speaking: null as Float32Array | null,
+}))
+vi.mock('../desktop/useSystemAudio', () => ({
+  useSystemAudio: (handlers: SpeechHandlers) => {
+    systemMock.handlers = handlers
+    const handOver = () => { const audio = systemMock.speaking; systemMock.speaking = null; if (audio) handlers.onSpeechEnd(audio) }
+    return {
+      start: async (deviceId?: string) => {
+        systemMock.started.push(deviceId)
+        if (systemMock.failWith) throw new Error(systemMock.failWith)
+        return true
+      },
+      pause: () => { systemMock.calls.push('pause'); handOver() },
+      resume: () => { systemMock.calls.push('resume') },
+      stop: () => { systemMock.calls.push('stop'); handOver() },
+      level: 0, isSpeaking: false, devices: [],
+    }
   },
 }))
 
@@ -166,6 +192,87 @@ describe('useAudioSession microphone', () => {
     await act(async () => { release(); await started })
     expect(result.current.state).toBe('error')
     expect(result.current.connected).toBe(false)
+  })
+})
+
+describe('useAudioSession meeting audio', () => {
+  const second = () => new Float32Array(16_000)
+  afterEach(() => {
+    vadMock.failWith = ''
+    vadMock.speaking = null
+    Object.assign(systemMock, { failWith: '', started: [], calls: [], speaking: null })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  async function live(deviceId: string) {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const hook = renderHook(() => useAudioSession())
+    await act(async () => { await hook.result.current.systemAudio.onSelectDevice(deviceId) })
+    await act(async () => { await hook.result.current.start() })
+    act(() => FakeWebSocket.last.open())
+    return hook
+  }
+
+  it('is off by default and then sends no speaker', async () => {
+    const { result } = await live('')
+    act(() => vadMock.onSpeechEnd?.(second()))
+    act(() => result.current.pause())
+    expect(systemMock.started).toEqual([])
+    expect(audioFrames()).toHaveLength(1)
+    expect(audioFrames()[0]).not.toHaveProperty('speaker')
+  })
+
+  it.each(['pause', 'end'] as const)('sends both sides apart, with the sentences in progress, on %s', async (action) => {
+    const { result } = await live('default')
+    expect(systemMock.started).toEqual([undefined])
+    vadMock.speaking = second()
+    systemMock.speaking = second()
+    act(() => result.current[action]())
+    expect(audioFrames().map((frame) => [frame.sequenceNumber, frame.speaker])).toEqual([[0, 'me'], [1, 'others']])
+  })
+
+  it('pauses, resumes and stops together with the microphone', async () => {
+    const { result } = await live('headset')
+    expect(systemMock.started).toEqual(['headset'])
+    act(() => result.current.pause())
+    act(() => systemMock.handlers!.onSpeechEnd(second()))
+    await act(async () => { await result.current.resume() })
+    expect(result.current.state).toBe('live')
+    expect(audioFrames()).toHaveLength(0)
+    act(() => result.current.end())
+    expect(systemMock.calls).toEqual(['stop', 'pause', 'resume', 'stop'])
+  })
+
+  it('can be turned on and off during a session', async () => {
+    const { result } = await live('')
+    await act(async () => { await result.current.systemAudio.onSelectDevice('default') })
+    act(() => systemMock.handlers!.onSpeechEnd(second()))
+    await act(async () => { await result.current.systemAudio.onSelectDevice('') })
+    expect(audioFrames().map((frame) => frame.speaker)).toEqual(['others'])
+    expect(result.current.state).toBe('live')
+  })
+
+  it('goes on with the microphone when the meeting audio fails', async () => {
+    systemMock.failWith = 'in use'
+    const { result } = await live('default')
+    expect(result.current.state).toBe('live')
+    expect(result.current.systemAudio.selectedDeviceId).toBe('')
+    expect(result.current.error).toContain('âm thanh cuộc họp')
+    act(() => vadMock.onSpeechEnd?.(second()))
+    act(() => result.current.pause())
+    expect(audioFrames()[0]).not.toHaveProperty('speaker')
+  })
+
+  it('goes on with the meeting audio when the microphone fails, and pauses once that is lost too', async () => {
+    vadMock.failWith = 'denied'
+    const { result } = await live('default')
+    expect(result.current.state).toBe('live')
+    act(() => systemMock.handlers!.onLost?.())
+    expect(result.current.state).toBe('paused')
+    expect(result.current.systemAudio.selectedDeviceId).toBe('')
+    expect(result.current.error).toContain('mất thiết bị')
   })
 })
 

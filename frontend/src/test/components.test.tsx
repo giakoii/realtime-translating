@@ -23,6 +23,14 @@ describe('transcript and summary', () => {
     expect(screen.getByText('Gửi bản nháp')).toBeTruthy()
   })
 
+  it('names the speaker only when it is known', () => {
+    const line = { type: 'TRANSLATION' as const, sessionId: 's', originalText: 'はい', translatedText: 'Vâng', sourceLang: 'ja', targetLang: 'vi', timestamp: '2026-01-01T00:00:00Z' }
+    render(<SubtitleList lines={[{ ...line, sequenceNumber: 0, speaker: null }, { ...line, sequenceNumber: 1, speaker: 'me' }, { ...line, sequenceNumber: 2, speaker: 'others' }]} />)
+    expect(screen.getAllByText('Vâng')).toHaveLength(3)
+    expect(screen.getAllByText('Bạn')).toHaveLength(1)
+    expect(screen.getAllByText('Người khác')).toHaveLength(1)
+  })
+
   it('renders microphone selector and live speech status', () => {
     const onSelectDevice = vi.fn()
     render(

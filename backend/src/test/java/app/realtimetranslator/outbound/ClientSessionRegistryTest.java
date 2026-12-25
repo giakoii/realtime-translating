@@ -69,7 +69,7 @@ class ClientSessionRegistryTest {
     @Test
     void serializesInstantAsIsoTimestamp() throws Exception {
         registry.send("session_01", new ServerMessages.Translation("TRANSLATION", "session_01", 4,
-                "original", "translated", "ja", "vi", Instant.parse("2026-09-17T14:30:22.410Z")));
+                "original", "translated", "ja", "vi", Instant.parse("2026-09-17T14:30:22.410Z"), "others"));
 
         var message = org.mockito.ArgumentCaptor.forClass(TextMessage.class);
         verify(socket).sendMessage(message.capture());

@@ -119,6 +119,6 @@ class PersistTriggerListenerTest {
 
     private ScriptEntry entry(long sequence) {
         return ScriptEntry.create("session-1", "original", "translated",
-                "ja", "vi", Instant.now(), sequence);
+                "ja", "vi", Instant.now(), sequence, null);
     }
 }

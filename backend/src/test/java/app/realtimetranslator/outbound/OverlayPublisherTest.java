@@ -24,7 +24,7 @@ class OverlayPublisherTest {
 
     @Test
     void translationUsesEntryTimestampAndMapsEmptyFallbackToNull() {
-        ScriptEntry entry = ScriptEntry.create("session_01", "original", "", "ja", "vi", NOW.minusSeconds(3), 8);
+        ScriptEntry entry = ScriptEntry.create("session_01", "original", "", "ja", "vi", NOW.minusSeconds(3), 8, "others");
         publisher.onTranslationCompleted(new TranslationCompleted(this, entry));
 
         ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
@@ -33,6 +33,7 @@ class OverlayPublisherTest {
         assertEquals(entry.timestamp(), translation.timestamp());
         assertNull(translation.translatedText());
         assertEquals(8, translation.sequenceNumber());
+        assertEquals("others", translation.speaker());
     }
 
     @Test

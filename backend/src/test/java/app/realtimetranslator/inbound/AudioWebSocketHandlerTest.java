@@ -231,4 +231,19 @@ class AudioWebSocketHandlerTest {
     private byte[] pcm(int durationMs) {
         return new byte[16000 * 2 * durationMs / 1000];
     }
+
+    @Test
+    void acceptsOnlyKnownSpeakers() throws Exception {
+        String frame = "{\"type\":\"AUDIO_CHUNK\",\"sessionId\":\"" + SESSION + "\",\"data\":\""
+                + Base64.getEncoder().encodeToString(new byte[6_400])
+                + "\",\"sampleRate\":16000,\"sequenceNumber\":0,\"speaker\":\"%s\"}";
+
+        handler.handleMessage(socket, new TextMessage(frame.formatted("someone")));
+        verifyNoInteractions(publisher);
+        verify(registry).send(eq(socket), argThat(message ->
+                message instanceof ServerMessages.Error error && error.code().equals("INVALID_AUDIO")));
+
+        handler.handleMessage(socket, new TextMessage(frame.formatted("others")));
+        verify(publisher).publishEvent(argThat((AudioChunkReceived chunk) -> "others".equals(chunk.getSpeaker())));
+    }
 }

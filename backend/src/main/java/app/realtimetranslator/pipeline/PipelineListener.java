@@ -38,6 +38,7 @@ public class PipelineListener {
             context.setSampleRate(event.getSampleRate());
             context.setSequenceNumber(event.getSequenceNumber());
             context.setCapturedAt(event.getCapturedAt());
+            context.setSpeaker(event.getSpeaker());
             translationPipeline.execute(context);
             if (!context.isAborted()) {
                 log.info("[TRL001] Chunk processed: sequence={}, characters={}, language={}",

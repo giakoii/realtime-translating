@@ -20,7 +20,7 @@ public class OverlayPublisher {
         var entry = event.getEntry();
         registry.send(entry.sessionId(), new ServerMessages.Translation("TRANSLATION", entry.sessionId(),
                 entry.sequenceNumber(), entry.originalText(), entry.translatedText().isBlank() ? null : entry.translatedText(),
-                entry.sourceLang(), entry.targetLang(), entry.timestamp()));
+                entry.sourceLang(), entry.targetLang(), entry.timestamp(), entry.speaker()));
     }
 
     @EventListener
