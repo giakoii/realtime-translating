@@ -162,6 +162,10 @@ Mục "Từ điển thuật ngữ" lưu tối đa 100 cặp Nhật ↔ Việt ch
 - Khi dùng Groq, bước nhận dạng giọng nói không dùng từ điển: gợi ý cho Whisper nên cùng ngôn ngữ với câu nói, mà ứng dụng chưa biết trước câu đó là tiếng Nhật hay tiếng Việt.
 - Từ điển giúp AI dịch thống nhất hơn nhưng không bảo đảm đúng mọi lần. Nội dung được gửi tới Gemini hoặc Groq, vì vậy không nhập thông tin mật.
 
+## Gợi ý câu trả lời
+
+Dưới phần phụ đề, gõ ý muốn nói bằng tiếng Việt để nhận vài câu tiếng Nhật, từ trang trọng đến thông thường, kèm cách đọc romaji. Trong khi họp, 10 câu gần nhất được gửi kèm làm ngữ cảnh; từ điển thuật ngữ cũng được áp dụng. Mỗi lần bấm là một lượt gọi AI, dùng model của phần tóm tắt. AI có thể diễn đạt sai ý, nên kiểm tra lại các câu quan trọng trước khi nói.
+
 ## Lịch sử cuộc họp
 
 Màn hình lịch sử hiển thị các cuộc họp đã kết thúc cùng transcript và tóm tắt đã lưu. Bạn có thể sao chép, tải TXT hoặc Markdown và dùng hộp thoại in để lưu PDF. Khi chạy Vite ở chế độ phát triển, các yêu cầu `/api` được chuyển đến backend local cổng 8080.

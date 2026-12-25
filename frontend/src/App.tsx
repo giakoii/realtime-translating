@@ -6,6 +6,7 @@ import { StatusBar } from './components/StatusBar'
 import { SubtitleList } from './components/SubtitleList'
 import { GlossaryPanel } from './components/GlossaryPanel'
 import { HistoryPanel } from './components/HistoryPanel'
+import { ReplyPanel } from './components/ReplyPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { BackendStatus } from './desktop/BackendStatus'
@@ -46,6 +47,7 @@ export default function App() {
           {(s.error || s.micError) && <div className="error-banner" role="alert">{s.error || s.micError}</div>}
           <SubtitleList lines={s.lines} />
           <Controls state={s.state} onStart={s.start} onPause={s.pause} onResume={s.resume} onSummary={s.requestSummary} onEnd={s.end} />
+          <ReplyPanel sessionId={s.sessionId} />
           <p className="privacy">◈ Âm thanh được xử lý trực tiếp cho phiên này.</p>
         </section>
         <SummaryPanel title={s.title} summary={s.summary} actionItems={s.actionItems} notice={s.notice} />
