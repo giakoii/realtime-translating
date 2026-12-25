@@ -40,7 +40,7 @@ npm run desktop         # chạy khi phát triển; tắt `npm run dev` trước
 npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\nsis
 ```
 
-Lần biên dịch đầu mất vài phút. Địa chỉ backend (`VITE_WS_URL`) được ghi cứng vào bản build, đổi địa chỉ thì phải build lại.
+Lần biên dịch đầu mất vài phút. Địa chỉ backend mặc định lấy từ `VITE_WS_URL` lúc build; đổi địa chỉ khác trong mục "Cài đặt" của ứng dụng.
 
 Cửa sổ phụ đề: kéo để di chuyển, kéo cạnh để đổi cỡ, rê chuột vào để hiện các nút chỉnh cỡ chữ, ẩn/hiện câu gốc, độ đậm của nền và ẩn cửa sổ. `Ctrl+Alt+S` ẩn/hiện phụ đề. `Ctrl+Alt+L` khoá cửa sổ để chuột bấm xuyên qua, bấm lại để mở khoá. Đóng cửa sổ chính sẽ thoát ứng dụng.
 
@@ -76,7 +76,7 @@ Gói miễn phí giới hạn cả số lượt gọi lẫn thời lượng audi
 - `VITE_BATCH_PAUSE_MS` (mặc định `1500`): im lặng bao lâu thì gửi. Tính thêm khoảng 0,8 giây bộ phát hiện giọng nói cần để nhận ra câu đã dứt. Đặt `0` để gửi ngay từng câu.
 - `VITE_BATCH_MAX_SECONDS` (mặc định `20`, từ 3 đến 28): độ dài tối đa của một lượt. Đoạn nói dài hơn được cắt ở chỗ yên nhất trong 5 giây cuối, kể cả khi người nói chưa dừng.
 
-Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq hoặc Gemini trả HTTP 429, backend chờ đúng thời gian dịch vụ yêu cầu (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
+Đặt hai biến này trong `frontend/.env.local` rồi chạy lại `npm run dev`. Khoảng nghỉ cũng chỉnh được ngay trong mục "Cài đặt" (0 đến 5 giây), không cần build lại; giá trị đó được ưu tiên hơn `VITE_BATCH_PAUSE_MS`. Nếu hai người đổi lượt nhanh hơn khoảng nghỉ, câu tiếng Nhật và tiếng Việt có thể vào chung một lượt và bị nhận dạng sai; khi đó hãy giảm `VITE_BATCH_PAUSE_MS`. Khi Groq hoặc Gemini trả HTTP 429, backend chờ đúng thời gian dịch vụ yêu cầu (tối đa 30 giây) rồi thử lại; nếu phải chờ lâu hơn thì báo lỗi ngay.
 
 ## Cấu hình
 

@@ -5,12 +5,11 @@ import { audioFrame } from '../lib/audio'
 import { AudioBatcher, SAMPLE_RATE, setting } from '../lib/audioBatcher'
 import { errorMessage } from '../lib/errorMessages'
 import { reconnectDelay, SessionSocket } from '../lib/sessionSocket'
+import { getSettings, wsUrl } from '../lib/settings'
 import { useVad } from './useVad'
 
 export type SessionState = 'idle' | 'connecting' | 'live' | 'paused' | 'closing' | 'closed' | 'error'
 export type Subtitle = Extract<ServerFrame, { type: 'TRANSLATION' }>
-const url = import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws/audio'
-const batchPauseMs = setting(import.meta.env.VITE_BATCH_PAUSE_MS, 1500, 0, 10_000)
 const batchMaxSeconds = setting(import.meta.env.VITE_BATCH_MAX_SECONDS, 20, 3, 28) // The server accepts at most 30 s.
 // The last batch is still being transcribed, and may be waiting out a rate limit, when the session ends.
 const CLOSE_TIMEOUT_MS = 30_000
@@ -56,7 +55,7 @@ export function useAudioSession() {
   // Each side is batched on its own, so people talking at the same time stay apart.
   const [{ micBatcher, systemBatcher }] = useState(() => {
     const createBatcher = (speaker: Speaker) => new AudioBatcher({
-      pauseMs: batchPauseMs,
+      get pauseMs() { return getSettings().pauseMs },
       maxSeconds: batchMaxSeconds,
       emit: (audio, capturedAt) => {
         if (socket.current?.readyState !== WebSocket.OPEN) return
@@ -180,7 +179,7 @@ export function useAudioSession() {
     setState('connecting')
     setConnected(false)
     socketReady.current = false
-    const currentSocket = new SessionSocket(url, {
+    const currentSocket = new SessionSocket(wsUrl(), {
       onOpen: () => {
         if (ownGeneration !== generation.current || intentional.current) {
           currentSocket.close()

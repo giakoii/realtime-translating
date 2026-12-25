@@ -7,7 +7,7 @@ const MAX_TERMS = 100
 export const GlossaryPanel = memo(function GlossaryPanel() {
   const [open, setOpen] = useState(false)
   return <section className="history-panel" aria-label="Từ điển thuật ngữ">
-    <div className="glossary-head">
+    <div className="panel-head">
       <h2>Từ điển thuật ngữ</h2>
       <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Đóng' : 'Mở'}</button>
     </div>
@@ -73,7 +73,7 @@ function GlossaryEditor() {
   }
 
   return <>
-    <p className="glossary-note">Tên riêng và từ chuyên ngành cần dịch thống nhất, dùng cho cả hai chiều. Thay đổi có hiệu lực từ câu tiếp theo. Từ điển được gửi tới dịch vụ AI, đừng nhập thông tin mật.</p>
+    <p className="panel-note">Tên riêng và từ chuyên ngành cần dịch thống nhất, dùng cho cả hai chiều. Thay đổi có hiệu lực từ câu tiếp theo. Từ điển được gửi tới dịch vụ AI, đừng nhập thông tin mật.</p>
     {error && <p role="alert">{error}</p>}
     {terms && <>
       {terms.length < MAX_TERMS ? <form className="glossary-form" onSubmit={event => void add(event)}>
