@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { speakerLabel, type Speaker } from '../contract'
 import { apiUrl } from '../lib/apiUrl'
+import { MeetingQuestions } from './MeetingQuestions'
 
 type Meeting = { sessionId: string; title: string | null; startedAt: string; totalMessages: number; transcriptExpired: boolean }
 type Page = { items: Meeting[]; hasNext: boolean }
@@ -104,6 +105,7 @@ export const HistoryPanel = memo(function HistoryPanel({ refreshKey }: { refresh
         <button onClick={() => download(documentText(detail, true), detail.meeting.sessionId, 'md')}>Tải Markdown</button>
         <button onClick={() => window.print()}>In / lưu PDF</button>
       </div>
+      {detail.transcript.length > 0 && <MeetingQuestions key={detail.meeting.sessionId} sessionId={detail.meeting.sessionId} transcript={detail.transcript} />}
       <div className="history-print">
         <h3>{detail.meeting.title || 'Cuộc họp'}</h3>
         {detail.meeting.transcriptExpired && <p>Một phần hoặc toàn bộ transcript đã hết thời hạn lưu 90 ngày.</p>}

@@ -42,7 +42,7 @@ export const ReplyPanel = memo(function ReplyPanel({ sessionId }: { sessionId: s
 
   return <section className="reply-panel" aria-label="Gợi ý câu trả lời">
     <h3>Gợi ý câu trả lời</h3>
-    <form onSubmit={event => void suggest(event)}>
+    <form className="inline-form" onSubmit={event => void suggest(event)}>
       <input aria-label="Ý bạn muốn nói" placeholder="Gõ ý bạn muốn nói bằng tiếng Việt" maxLength={1000} value={text} onChange={event => setText(event.target.value)} />
       <button disabled={busy || !text.trim()}>{busy ? 'Đang gợi ý…' : 'Gợi ý tiếng Nhật'}</button>
     </form>

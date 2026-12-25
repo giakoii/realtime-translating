@@ -166,6 +166,10 @@ Mục "Từ điển thuật ngữ" lưu tối đa 100 cặp Nhật ↔ Việt ch
 
 Dưới phần phụ đề, gõ ý muốn nói bằng tiếng Việt để nhận vài câu tiếng Nhật, từ trang trọng đến thông thường, kèm cách đọc romaji. Trong khi họp, 10 câu gần nhất được gửi kèm làm ngữ cảnh; từ điển thuật ngữ cũng được áp dụng. Mỗi lần bấm là một lượt gọi AI, dùng model của phần tóm tắt. AI có thể diễn đạt sai ý, nên kiểm tra lại các câu quan trọng trước khi nói.
 
+## Hỏi đáp về cuộc họp
+
+Mở một cuộc họp trong lịch sử và gõ câu hỏi, ví dụ "Hạn chốt là khi nào?". Câu trả lời kèm các câu gốc làm căn cứ để đối chiếu. Mỗi câu hỏi là một lượt gọi AI gửi kèm nội dung cuộc họp (tối đa 1000 câu cuối), độc lập với câu hỏi trước và không được lưu lại. Transcript hết hạn sau 90 ngày thì không hỏi được nữa.
+
 ## Đánh dấu câu quan trọng
 
 Bấm ☆ ở câu cần nhớ, hoặc nhấn `Ctrl+Alt+M` để đánh dấu câu mới nhất. Trên ứng dụng desktop, phím này dùng được cả khi đang ở cửa sổ khác như Teams; trên trình duyệt thì trang phải đang được chọn. Câu đã đánh dấu có dấu ★ trong phụ đề, lịch sử và file xuất, được ưu tiên khi tóm tắt, và lịch sử có ô lọc riêng. Chỉ đánh dấu hoặc bỏ dấu được trong khi phiên còn chạy.
