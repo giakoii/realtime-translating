@@ -29,7 +29,25 @@ Nếu dùng PostgreSQL có sẵn, cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSW
 
 ## Ứng dụng desktop (Windows)
 
-Bản desktop (Tauri) mở giao diện web trong cửa sổ riêng và thêm một cửa sổ phụ đề nổi, luôn nằm trên các ứng dụng khác. PostgreSQL và backend vẫn phải chạy như phần trên.
+Bản desktop (Tauri) mở giao diện web trong cửa sổ riêng và thêm một cửa sổ phụ đề nổi, luôn nằm trên các ứng dụng khác.
+
+### Dùng bản đã cài
+
+Bộ cài kèm sẵn backend và Java, nên máy dùng chỉ cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) để chạy database. Khi mở, ứng dụng tự làm lần lượt:
+
+1. Dùng luôn backend nếu đã có ở địa chỉ trong "Cài đặt".
+2. Nếu cổng 5432 chưa có gì chạy, bật Docker Desktop và database. Lần đầu cần mạng để tải PostgreSQL.
+3. Chạy backend kèm theo. Đóng ứng dụng thì backend lưu các cuộc họp đang mở rồi tự dừng; database vẫn chạy trong Docker.
+
+Lần đầu, mở "Cài đặt", chọn Gemini hoặc Groq và dán API key. Key được giữ trong Windows Credential Manager. Có thể bỏ qua bước này nếu Windows đã có biến môi trường `GEMINI_API_KEY`, hoặc `GROQ_ENABLED` và `GROQ_API_KEY`.
+
+- Database dùng chung dữ liệu với lệnh `docker compose up -d` chạy từ thư mục tên `realtime-translating`. Nếu trước đây bạn chạy từ thư mục tên khác, hãy bật database cũ trước khi mở ứng dụng để dùng tiếp dữ liệu cũ.
+- Muốn dùng PostgreSQL riêng, đặt `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` trong biến môi trường của Windows; khi đó ứng dụng không đụng tới Docker.
+- Nhật ký backend: `%LOCALAPPDATA%\app.lingualive.desktop\backend.log`, ghi mới mỗi lần khởi động.
+
+### Chạy khi phát triển và tạo bộ cài
+
+`npm run desktop` không kèm backend, vì vậy hãy tự chạy PostgreSQL và backend như phần trên.
 
 Cần cài thêm: Rust 1.92 trở lên ([rustup](https://rustup.rs), toolchain MSVC; chạy `rustup update` nếu đã cài), [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) với mục "Desktop development with C++", và WebView2 (Windows 10/11 thường có sẵn).
 
@@ -37,7 +55,7 @@ Cần cài thêm: Rust 1.92 trở lên ([rustup](https://rustup.rs), toolchain M
 cd frontend
 npm ci
 npm run desktop         # chạy khi phát triển; tắt `npm run dev` trước vì dùng chung cổng 5173
-npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\nsis
+npm run desktop:build   # tạo bộ cài trong src-tauri\target\release\bundle\nsis, cần JAVA_HOME trỏ tới JDK 25
 ```
 
 Lần biên dịch đầu mất vài phút. Địa chỉ backend mặc định lấy từ `VITE_WS_URL` lúc build; đổi địa chỉ khác trong mục "Cài đặt" của ứng dụng.

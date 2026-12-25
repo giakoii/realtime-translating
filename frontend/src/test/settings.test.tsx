@@ -32,13 +32,13 @@ test('saves the pause without reloading and the address with reloading', () => {
   const onServerChange = open()
   fireEvent.change(screen.getByRole('slider'), { target: { value: '500' } })
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
-  expect(getSettings()).toEqual({ server: '', pauseMs: 500 })
+  expect(getSettings()).toEqual({ server: '', pauseMs: 500, provider: '' })
   expect(onServerChange).not.toHaveBeenCalled()
 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'localhost:9090' } })
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(onServerChange).toHaveBeenCalledTimes(1)
-  expect(JSON.parse(localStorage.getItem('lingualive.settings')!)).toEqual({ server: 'http://localhost:9090', pauseMs: 500 })
+  expect(JSON.parse(localStorage.getItem('lingualive.settings')!)).toEqual({ server: 'http://localhost:9090', pauseMs: 500, provider: '' })
 
   fireEvent.click(screen.getByRole('button', { name: 'Về mặc định' }))
   expect(getSettings()).toEqual(DEFAULT_SETTINGS)

@@ -1,6 +1,7 @@
 // Release builds on Windows must not open a console window behind the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backend;
 mod system_audio;
 
 use std::sync::Mutex;
@@ -99,6 +100,7 @@ fn main() {
     tauri::Builder::default()
         .manage(SharedStatus::default())
         .manage(system_audio::SharedRunning::default())
+        .manage(backend::Backend::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
@@ -124,7 +126,11 @@ fn main() {
             overlay_toggle_locked,
             system_audio::system_audio_devices,
             system_audio::system_audio_start,
-            system_audio::system_audio_stop
+            system_audio::system_audio_stop,
+            backend::backend_start,
+            backend::backend_stop,
+            backend::ai_key_saved,
+            backend::ai_key_save
         ])
         .setup(move |app| {
             // Another program may hold a shortcut; the buttons still work, so keep going.

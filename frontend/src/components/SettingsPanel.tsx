@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { AiSettings } from '../desktop/AiSettings'
 import { DEFAULT_SETTINGS, getSettings, MAX_PAUSE_MS, parseServer, saveSettings, serverOrigin } from '../lib/settings'
 
 /** `locked` while a session runs, because it is tied to the current backend. */
@@ -11,7 +12,7 @@ export function SettingsPanel({ locked, onServerChange }: { locked: boolean; onS
 
   function apply(nextServer: string, nextPause: number) {
     const before = serverOrigin()
-    saveSettings({ server: nextServer, pauseMs: nextPause })
+    saveSettings({ ...getSettings(), server: nextServer, pauseMs: nextPause })
     setServer(serverOrigin())
     setPauseMs(nextPause)
     setError('')
@@ -35,6 +36,7 @@ export function SettingsPanel({ locked, onServerChange }: { locked: boolean; onS
       <h2>Cài đặt</h2>
       <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Đóng' : 'Mở'}</button>
     </div>
+    {open && <AiSettings locked={locked} onSaved={onServerChange} />}
     {open && <form className="settings-form" onSubmit={save}>
       <label>Địa chỉ backend
         <input value={server} disabled={locked} spellCheck={false} onChange={event => setServer(event.target.value)} />

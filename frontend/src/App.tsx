@@ -8,14 +8,17 @@ import { GlossaryPanel } from './components/GlossaryPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SummaryPanel } from './components/SummaryPanel'
+import { BackendStatus } from './desktop/BackendStatus'
 import { DesktopControls } from './desktop/DesktopControls'
 import { SystemAudioMonitor } from './desktop/SystemAudioMonitor'
 import './App.css'
 
 export default function App() {
   const s = useAudioSession()
-  // A new number reloads what comes from the backend.
-  const [backend, setBackend] = useState(0)
+  // New numbers look for the backend again and reload what comes from it.
+  const [settingsVersion, setSettingsVersion] = useState(0)
+  const [dataVersion, setDataVersion] = useState(0)
+  const reload = () => setDataVersion(version => version + 1)
   const inSession = !['idle', 'closed', 'error'].includes(s.state)
   return (
     <main className="shell">
@@ -24,6 +27,7 @@ export default function App() {
         <span className="top-note">PHIÊN DỊCH TRỰC TIẾP</span>
         <span className="avatar">LL</span>
       </header>
+      <BackendStatus key={settingsVersion} onStarted={reload} />
       <DesktopControls state={s.state} lines={s.lines} />
       <section className="hero">
         <div className="eyebrow"><i /> SONG NGỮ · THỜI GIAN THỰC</div>
@@ -46,9 +50,9 @@ export default function App() {
         </section>
         <SummaryPanel title={s.title} summary={s.summary} actionItems={s.actionItems} notice={s.notice} />
       </div>
-      <GlossaryPanel key={`glossary-${backend}`} />
-      <SettingsPanel locked={inSession} onServerChange={() => setBackend(backend + 1)} />
-      <HistoryPanel key={`history-${backend}`} refreshKey={`${s.sessionId}:${s.connected}:${s.state === 'closed'}`} />
+      <GlossaryPanel key={`glossary-${dataVersion}`} />
+      <SettingsPanel locked={inSession} onServerChange={() => { setSettingsVersion(version => version + 1); reload() }} />
+      <HistoryPanel key={`history-${dataVersion}`} refreshKey={`${s.sessionId}:${s.connected}:${s.state === 'closed'}`} />
       <footer><span>LinguaLive · Giao tiếp rõ ràng hơn</span><span>Được thiết kế cho những cuộc trò chuyện có ý nghĩa.</span></footer>
     </main>
   )

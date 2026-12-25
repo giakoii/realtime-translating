@@ -4,15 +4,19 @@ const KEY = 'lingualive.settings'
 const defaultWsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws/audio'
 export const MAX_PAUSE_MS = 5_000
 
+export type Provider = '' | 'gemini' | 'groq'
 export type Settings = {
   /** Origin of the backend, such as http://localhost:8080; '' uses the address of the build. */
   server: string
   /** Silence after a sentence before it is sent. */
   pauseMs: number
+  /** AI service of the backend the desktop app starts; '' follows the environment variables. */
+  provider: Provider
 }
 export const DEFAULT_SETTINGS: Settings = {
   server: '',
   pauseMs: setting(import.meta.env.VITE_BATCH_PAUSE_MS, 1500, 0, 10_000),
+  provider: '',
 }
 
 /** Accepts "localhost:8080" and http or ws URLs; returns null for anything else. */
@@ -33,6 +37,7 @@ function load(): Settings {
     return {
       server: (typeof saved.server === 'string' && parseServer(saved.server)) || '',
       pauseMs: typeof saved.pauseMs === 'number' ? Math.min(MAX_PAUSE_MS, Math.max(0, saved.pauseMs)) : DEFAULT_SETTINGS.pauseMs,
+      provider: saved.provider === 'gemini' || saved.provider === 'groq' ? saved.provider : '',
     }
   } catch {
     return DEFAULT_SETTINGS

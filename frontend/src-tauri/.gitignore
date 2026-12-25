@@ -1,3 +1,5 @@
 # Rust build output and generated schemas
 /target/
 /gen/
+# Backend, Java runtime and compose file copied in for the installer
+/backend/
